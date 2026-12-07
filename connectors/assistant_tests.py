@@ -527,6 +527,24 @@ class AssistantProfileTests(unittest.TestCase):
             with self.assertRaises(catalog.tools.ToolError):
                 catalog.workflow(None, "different-author/prioritization")
 
+    def test_discovery_separates_installed_sources_from_public_lookalikes(self):
+        from . import clawhub_catalog as catalog
+        source = "travel-skills/smart-packing-list"
+        rows = [{"ownerHandle": owner, "slug": "smart-packing-list"} for owner in ("travel-skills", "other-owner")]
+        rows.append({"ownerHandle": "ignored", "slug": "smart-packing-list", "source": "other"})
+        with mock.patch.object(catalog.tools, "_get", return_value=json.dumps({"results": rows})):
+            reply, _ = catalog.search(None, "smart-packing-list", "combined")
+        data = json.loads(reply)
+        self.assertEqual(data["catalog_ids"], [source, "other-owner/smart-packing-list"])
+        self.assertEqual([item["source"] for item in data["installed"]], [source])
+        with mock.patch.object(catalog.tools, "_get", side_effect=OSError("offline")) as get:
+            local, _ = catalog.search(None, "شنطة السفر", "installed")
+            get.assert_not_called()
+            fallback, _ = catalog.search(None, "شنطة السفر", "combined")
+        self.assertEqual(json.loads(local)["installed"], data["installed"])
+        self.assertEqual(json.loads(fallback)["public_status"], "unavailable")
+        self.assertEqual(json.loads(fallback)["installed"], data["installed"])
+
     def test_service_workflows_recheck_account_after_link_and_disconnect(self):
         from . import clawhub_catalog, connectors
         for query, name, provider, operation in (

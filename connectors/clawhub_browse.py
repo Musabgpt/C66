@@ -68,7 +68,12 @@ def browse(ctx, page=""):
     except (URLError, OSError, ValueError, KeyError, TypeError) as exc:
         raise tools.ToolError("ClawHub catalog page unavailable") from exc
     token = sha256(more.encode("utf-8")).hexdigest()[:24] if more else None
-    output = json.dumps({"catalog_ids": ids, "next_page": token}, ensure_ascii=False)
+    from .clawhub_catalog import installed_entries
+    page_data = {"catalog_ids": ids, "next_page": token}
+    installed = installed_entries(ids)
+    if installed:
+        page_data["installed"] = installed
+    output = json.dumps(page_data, ensure_ascii=False)
     result = output, {"count": len(ids), "has_more": more is not None}
     with _lock:
         if token:

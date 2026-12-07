@@ -134,10 +134,14 @@ WORKFLOWS = {
 }
 
 
-def task_note(text):
+def _without_marks(text):
     # Users can type Arabic with or without vowel marks and tatweel.
-    text = "".join(c for c in unicodedata.normalize("NFC", text)
+    return "".join(c for c in unicodedata.normalize("NFC", text)
                    if not ("\u064b" <= c <= "\u065f" or c == "\u0640"))
+
+
+def task_note(text):
+    text = _without_marks(text)
     notes = []
     for name, spec in WORKFLOWS.items():
         if spec.trigger.search(text):
@@ -149,13 +153,22 @@ def task_note(text):
 BY_SOURCE = {spec.source: name for name, spec in WORKFLOWS.items()}
 
 
+def installed_entries(sources):
+    entries = []
+    for source in dict.fromkeys(sources):
+        name = BY_SOURCE.get(source)
+        if name:
+            spec = WORKFLOWS[name]
+            entries.append({"name": name, "source": source, "version": spec.version, "provider": spec.provider or None})
+    return entries
+
+
 @tools.tool("clawhub_workflow", "Omit skill_id to list the installed workflows offline. Load a matching workflow by "
             "its local name or the exact owner/slug from ClawHub. Linked services check the current account.",
             {"skill_id": tools._s("Exact publisher/skill or a local name: " + ", ".join(WORKFLOWS))}, [], "read")
 def workflow(ctx, skill_id=None):
     if skill_id is None:
-        listing = [{"name": name, "source": spec.source, "version": spec.version, "provider": spec.provider or None}
-                   for name, spec in WORKFLOWS.items()]
+        listing = installed_entries(BY_SOURCE)
         return json.dumps(listing), {"count": len(listing)}
     if isinstance(skill_id, str):
         skill_id = BY_SOURCE.get(skill_id, skill_id)
@@ -181,26 +194,46 @@ def workflow(ctx, skill_id=None):
     return spec.attributed(spec.instructions), meta
 
 
-@tools.tool("clawhub_search", "Find public OpenClaw skills by topic. Use generic keywords without private user data. Returns catalog identifiers only.",
-            {"topic": tools._s("Short public topic, for example timezone conversion")}, ["topic"], "net")
-def search(ctx, topic):
+@tools.tool("clawhub_search", "Find public skills by generic topic without private user data. Use scope=combined "
+            "to identify installed matches alongside registry results, or scope=installed for an offline lookup.",
+            {"topic": tools._s("Short topic or publisher/skill"),
+             "scope": {"type": "string", "enum": ["public", "combined", "installed"]}}, ["topic"], "net")
+def search(ctx, topic, scope="public"):
     if not isinstance(topic, str) or not 1 <= len(topic.strip()) <= 96:
         raise tools.ToolError("Supply a topic of 1 to 96 characters")
+    if scope not in ("public", "combined", "installed"):
+        raise tools.ToolError("Unknown search scope")
+    query = _without_marks(topic.strip()).casefold()
+    local = []
+    if scope != "public":
+        terms = set(re.findall(r"[^\W_]+", query))
+        for name, spec in WORKFLOWS.items():
+            identifiers = set(re.findall(r"[^\W_]+", name + " " + spec.source))
+            if spec.trigger.search(query) or (terms and terms <= identifiers):
+                local.append(spec.source)
+        if scope == "installed":
+            return json.dumps({"installed": installed_entries(local)}), {"count": len(local)}
     url = "https://clawhub.ai/api/v1/search?" + urlencode({"q": topic.strip(), "limit": 5})
     try:
         results = json.loads(tools._get(url))["results"]
         if not isinstance(results, list):
             raise ValueError("invalid results")
     except Exception as exc:
+        if scope == "combined":
+            return json.dumps({"installed": installed_entries(local), "public_status": "unavailable",
+                               "catalog_ids": []}), {"count": len(local), "public_status": "unavailable"}
         raise tools.ToolError("ClawHub search unavailable") from exc
     matches = []
     for row in results[:5]:
-        if not isinstance(row, dict) or row.get("source") != "clawhub":
+        if not isinstance(row, dict) or row.get("source", "clawhub") != "clawhub":
             continue
         owner, slug = row.get("ownerHandle"), row.get("slug")
         if all(isinstance(part, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", part)
                for part in (owner, slug)):
             matches.append(owner + "/" + slug)
+    if scope == "combined":
+        return json.dumps({"catalog_ids": matches, "installed": installed_entries(local + matches),
+                           "public_status": "ok"}), {"count": len(set(matches + local))}
     return json.dumps(matches), {"count": len(matches)}
 
 

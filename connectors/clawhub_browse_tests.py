@@ -29,6 +29,14 @@ class ClawHubBrowseTests(TestCase):
             self.assertEqual(get.call_count, 2)
             self.assertEqual(parse_qs(urlsplit(get.call_args.args[0]).query)["cursor"], ["encoded & cursor"])
 
+    def test_page_identifies_an_installed_skill_by_owner_and_slug(self):
+        items = [{"ownerHandle": owner, "slug": "smart-packing-list"} for owner in ("other", "travel-skills")]
+        with patch.object(catalog.tools, "_get", return_value=json.dumps({"items": items, "nextCursor": None})):
+            body, _ = catalog.browse(None)
+        page = json.loads(body)
+        self.assertEqual(page["catalog_ids"], ["other/smart-packing-list", "travel-skills/smart-packing-list"])
+        self.assertEqual([row["name"] for row in page["installed"]], ["travel_packing"])
+
     def test_unknown_tokens_never_reach_registry(self):
         with patch.object(catalog.tools, "_get") as get:
             for token in ("private text", "a" * 24, 42):
