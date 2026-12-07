@@ -41,7 +41,7 @@
       browsing: "متصفّح المساعد", take_over: "اضغط لتتولّى التصفح بنفسك",
       d_calculator: "استخدام الحاسبة", d_catalog: "البحث في سجل المهارات", d_workflow: "قراءة مهارة محلية",
       ask_page: "اسأل عن الصفحة", page_question: "بخصوص هذه الصفحة", page_unavailable: "تعذّر فتح الصفحة في المتصفح المدمج.",
-      learned: "تعلّمت", lessons: "ما تعلّمته", lessons_sub: "دروس يحفظها من عمله ومن تصحيحاتك", no_lessons: "لم يتعلّم شيئاً بعد. يحفظ درساً بعد كل مهمة تعثّرت، وحين تصحّحه.",
+      lesson_correction: "من تصحيحك", lesson_review: "من مراجعة المهمة", learned: "تعلّمت", lessons: "ما تعلّمته", lessons_sub: "دروس يحفظها من عمله ومن تصحيحاتك", no_lessons: "لم يتعلّم شيئاً بعد. يحفظ درساً بعد كل مهمة تعثّرت، وحين تصحّحه.",
       saved: "حُفظ", offline: "تعذّر الاتصال بالمساعد. أعد فتح التطبيق.",
       termux_wait: "يجري الإعداد في Termux… تابع الخطوات هناك.", termux_paste: "أول مرة فقط: في Termux الصق الأمر واضغط Enter.",
       shared: "أضفته إلى رسالتك: قل ما تريد أن أفعل به.", tap_open: "اضغط للفتح", share: "مشاركة", remove: "إزالة",
@@ -89,7 +89,7 @@
       browsing: "The assistant's browser", take_over: "Tap to take over",
       d_calculator: "Using the calculator", d_catalog: "Checking the skill catalog", d_workflow: "Reading a local skill",
       ask_page: "Ask about page", page_question: "About this page", page_unavailable: "This page could not be opened in the built-in browser.",
-      learned: "Learned", lessons: "What I have learned", lessons_sub: "Lessons it keeps from its own work and your corrections", no_lessons: "Nothing learned yet. It keeps a lesson after a task that stumbled, and when you correct it.",
+      lesson_correction: "Your correction", lesson_review: "Task review", learned: "Learned", lessons: "What I have learned", lessons_sub: "Lessons it keeps from its own work and your corrections", no_lessons: "Nothing learned yet. It keeps a lesson after a task that stumbled, and when you correct it.",
       saved: "Saved", offline: "The assistant is not answering. Open the app again.",
       termux_wait: "Setting up in Termux… follow the steps there.", termux_paste: "First time only: paste the command in Termux and press Enter.",
       shared: "Added to your message: say what to do with it.", tap_open: "tap to open", share: "Share", remove: "Remove",
@@ -903,7 +903,9 @@
         line.dir = "auto";
         line.style.whiteSpace = "normal";
         text.appendChild(line);
-        if (item.about) text.appendChild(el("small", "", item.about));
+        var origin = item.origin === "correction" ? t("lesson_correction") : item.origin === "review" ? t("lesson_review") : "";
+        var details = [origin, item.about].filter(Boolean).join(" · ");
+        if (details) text.appendChild(el("small", "", details));
         var del = el("button", "icon");
         del.type = "button";
         del.setAttribute("aria-label", t("remove"));

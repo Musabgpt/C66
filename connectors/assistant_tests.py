@@ -279,6 +279,24 @@ class AssistantLearningTests(_Saved):
             assistant.t_learn(ctx, "  ")
         self.assertEqual(tools.REGISTRY["learn"].kind, "meta")                           # it never asks
 
+    def test_relevant_correction_precedes_review_and_disabled_memory_never_claims_a_save(self):
+        from . import autonomy
+        store = autonomy.memory_for(self.root)
+        self.addCleanup(store.close)
+        topic = "تصفح الصفحات"
+        correction = "ابدأ باسم الصفحة عند تلخيصها."
+        review = "ابدأ برابط الصفحة عند تلخيصها."
+        assistant.keep(correction, topic, self.root)
+        assistant.keep(review, topic, self.root, source="its own review")
+        note = assistant.lessons_note(store, topic)
+        self.assertLess(note.index(correction), note.index(review))
+        self.assertEqual({row["lesson"]: row["origin"] for row in assistant.lessons(self.root)},
+                         {correction: "correction", review: "review"})
+        store.set_enabled(False)
+        with self.assertRaisesRegex(tools.ToolError, "not saved"):
+            assistant.t_learn(SimpleNamespace(root=self.root), "Use two short paragraphs.", topic)
+        self.assertEqual(len(assistant.lessons(self.root)), 2)
+
     def test_lessons_that_fit_come_back_under_a_request(self):
         from . import autonomy
         store = autonomy.memory_for(self.root)
