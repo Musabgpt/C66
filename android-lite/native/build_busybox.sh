@@ -14,7 +14,15 @@ WORK="$ROOT/android-lite/build/busybox-android"
 mkdir -p "$WORK"
 ARCHIVE="$WORK/busybox-$VERSION.tar.bz2"
 if [[ ! -f "$ARCHIVE" ]]; then
-  curl -fL --retry 3 --retry-delay 2 "https://busybox.net/downloads/busybox-$VERSION.tar.bz2" -o "$ARCHIVE"
+  part="$(mktemp "$ARCHIVE.XXXXXX")"
+  trap 'rm -f -- "$part"' EXIT
+  for base in https://busybox.net/downloads https://sources.buildroot.net/busybox; do
+    if curl -fL --connect-timeout 10 --max-time 90 "$base/busybox-$VERSION.tar.bz2" -o "$part" &&
+       printf '%s  %s\n' "$SHA256" "$part" | sha256sum -c --status; then
+      mv -- "$part" "$ARCHIVE"
+      break
+    fi
+  done
 fi
 printf '%s  %s\n' "$SHA256" "$ARCHIVE" | sha256sum -c --status || {
   echo "BusyBox source SHA-256 mismatch" >&2; exit 1;
