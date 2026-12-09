@@ -32,7 +32,9 @@ async function conversation(t) {
     return img;
   };
   w.HTMLCanvasElement.prototype.getContext = () => ({
-    drawImage: (...args) => draws.push(args), beginPath() {}, arc: (...args) => rings.push(args), stroke() {}
+    drawImage: (...args) => draws.push(args),
+    getImageData: () => ({data: new Uint8ClampedArray([42, 156, 111, 255])}),
+    beginPath() {}, arc: (...args) => rings.push(args), stroke() {}
   });
   w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,Y3JvcA==';
   w.eval(source('assistant.js'));
@@ -67,6 +69,7 @@ test('pointing near the clipped bottom attaches the visible pixels with the indi
   const sends = calls.filter(c => c.path.endsWith('/send'));
   assert.equal(sends.length, 1);
   assert.match(sends[0].body.text, /What is marked\?[\s\S]*\/shared\/page-selection-123\.jpg$/);
+  assert.match(sends[0].body.text, /Pixel color at the selected point \(sRGB\) #2a9c6f/);
 });
 
 test('reselection replaces the crop and switching chats during upload discards the pending send', async t => {

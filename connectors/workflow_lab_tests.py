@@ -1,0 +1,105 @@
+import json
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from . import assistant, auto_update, clawhub_catalog, evolution, tools, workflow_lab as lab
+
+
+class WorkflowLabTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for change in (patch.object(lab.settings, "HOME", directory.name),
+                       patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1", "NEWAL_PACKAGED_BUILD": "140"})):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def test_proposes_tests_and_promotes_without_a_confirmation(self):
+        result = lab.report()
+        cycle = result["history"][-1]
+        self.assertEqual(cycle["decision"], "adopted")
+        self.assertGreater(len(cycle["development"]), 1)
+        self.assertEqual(cycle["holdout"]["passed"], cycle["holdout"]["total"])
+        self.assertGreater(cycle["holdout"]["passed"], cycle["holdout"]["baseline"])
+        self.assertEqual(cycle["holdout"]["regressions"], 0)
+        self.assertIn("goog/cornell-notes", clawhub_catalog.task_note("Make a cue column from the extract"))
+        self.assertIn("youteacher/meeting-minutes-action-items", clawhub_catalog.task_note("اكتب سجل القرارات للمحاضرة"))
+        self.assertFalse(lab.suggested("compare a cue column and a decision log"))
+        self.assertFalse(lab.suggested("لا أريد سجل القرارات"))
+        self.assertTrue(all(item["suggest"] in lab.TARGETS for item in result["instructions"]))
+        self.assertIn("self_development", assistant.NAMES)
+        self.assertIn("self_development", tools.REGISTRY)
+        payload, _ = lab.inspect_lab(None, "source")
+        self.assertGreater(json.loads(payload)["source"]["assistant"]["functions"], 0)
+
+    def test_cache_and_history_survive_restarts_build_changes_and_concurrency(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: lab.report(), range(8)))
+        self.assertTrue(all(len(r["history"]) == 1 for r in results))
+        with patch.object(lab, "_next_check", None), patch.object(lab, "_ledger_cache", None):
+            self.assertEqual(lab.report()["history"], results[0]["history"])
+        with patch.dict(os.environ, {"NEWAL_PACKAGED_BUILD": "141"}):
+            history = lab.report()["history"]
+        self.assertEqual([h["build"] for h in history], ["140", "141"])
+        self.assertEqual(history[-1]["decision"], "retained")
+
+    def test_regression_on_independent_cases_falls_back_without_applying_the_candidate(self):
+        lab.run_due()
+        with patch.object(lab, "HOLDOUT", (("a cue column", ""),)), patch.dict(os.environ, {"NEWAL_PACKAGED_BUILD": "141"}):
+            view = lab.report()
+        self.assertEqual(view["history"][-1]["decision"], "rolled_back")
+        self.assertFalse(view["instructions"])
+        self.assertEqual(view["history"][-1]["holdout"]["regressions"], 1)
+
+    def test_only_packaged_workflows_are_addressable_even_if_state_is_replaced(self):
+        lab.run_due()
+        data = dict(lab._load())
+        data["active"] = lab._program((("sensitive phrase", "gmail_send"),))
+        lab._save(data)
+        self.assertFalse(lab.suggested("sensitive phrase"))
+        self.assertFalse(lab.suggested("a cue column"))
+        lab._path().write_text("{", encoding="utf-8")
+        self.assertFalse(lab.suggested("sensitive phrase"))
+
+    def test_repeated_real_disagreement_retires_a_phrase_without_storing_messages(self):
+        lab.run_due()
+        events = [{"type": "turn_start", "text": "decision log for private names"},
+                  {"type": "tool_start", "id": "call", "name": "clawhub_workflow", "args": {"skill_id": "cornell_notes"}},
+                  {"type": "tool_end", "id": "call", "ok": True}]
+        agent = SimpleNamespace(session=SimpleNamespace(events=events, id="first-private-session"), memory=SimpleNamespace(enabled=True))
+        lab.observe(agent)
+        lab.observe(agent)
+        self.assertEqual(lab.report()["live_comparisons"], 1)
+        self.assertTrue(lab.suggested("a decision log"))
+        agent.session.id = "second-private-session"
+        agent.memory.enabled = False
+        lab.observe(agent)
+        self.assertEqual(lab.report()["live_comparisons"], 1)
+        agent.memory.enabled = True
+        lab.observe(agent)
+        self.assertEqual(lab.report()["paused_phrases"], ["decision log"])
+        self.assertFalse(lab.suggested("a decision log"))
+        self.assertTrue(lab.suggested("اكتب سجل القرارات"))
+        self.assertNotIn("private", lab._path().read_text(encoding="utf-8"))
+
+    def test_raw_engine_activation_and_candidate_execution_are_outside_the_phone_runtime(self):
+        self.assertFalse(auto_update.enabled())
+        with patch.dict(os.environ, {"NEWAL_DISABLE_AUTOMATION": "1"}):
+            self.assertIsNone(auto_update.start(None))
+        with patch.dict(os.environ, {"NEWAL_DISABLE_AUTOMATION": "0"}), patch.object(lab, "start", return_value="stop") as scheduler:
+            self.assertEqual(auto_update.start(None), "stop")
+            scheduler.assert_called_once_with()
+        self.assertFalse(auto_update.status()["restart_ready"])
+        for operation in (lambda: evolution.prepare(None, "new host"),
+                          lambda: evolution._run_verification(None, {}),
+                          lambda: evolution.activate(""),
+                          lambda: evolution._MANAGER.stage("ignored", ""),
+                          lambda: auto_update.configure(True),
+                          lambda: auto_update.request_activation("old")):
+            with self.assertRaisesRegex(tools.ToolError, "signed APK"):
+                operation()
+        self.assertEqual(evolution.status()["current"]["revision"], "packaged")

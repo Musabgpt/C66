@@ -5,6 +5,7 @@ import zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
     required = ["automation.py", "auto_update.py", "automation_tests.py", "auto_update_tests.py", "native-compat.json", "agent.py", "tools.py", "server.py", "plugins.py", "addons.py", "mcp.py", "session.py",
                 "autonomy.py", "autonomy_tests.py", "connectors.py", "documents.py", "evolution.py", "memory_api.py", "memory_tests.py", "document_tests.py", "evolution_tests.py", "addon_tests.py", "assistant.py", "assistant_tests.py", "ui/index.html", "ui/assistant.js", "ui/assistant.css", "ui/markdown.js"]
+    required.extend(("workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py"))
     for path in required:
         assert "newal_code/" + path in archive.namelist(), "Missing packaged feature: " + path
     assert "pypdf/__init__.py" in archive.namelist(), "PDF reader missing from packaged engine"

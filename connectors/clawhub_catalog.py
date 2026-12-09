@@ -147,6 +147,14 @@ def task_note(text):
         if spec.trigger.search(text):
             notes.append("Call clawhub_workflow with skill_id=" + name + " to check the linked account before using it."
                          if spec.provider else spec.attributed(spec.instructions))
+    if not notes:
+        from . import workflow_lab
+        try:
+            learned = workflow_lab.suggested(text)
+        except (OSError, ValueError):
+            learned = ""
+        if learned:
+            notes.append(WORKFLOWS[learned].attributed(WORKFLOWS[learned].instructions))
     return "\n".join(notes)
 
 

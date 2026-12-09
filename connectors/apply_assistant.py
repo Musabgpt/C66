@@ -31,7 +31,7 @@ ASSISTANT = (
     "phone", "screen_look", "phone_routine", "phone_sequence", "phone_agent",
     "browser", "browser_agent",
     "web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse", "clawhub_workflow", "calculator_app",
-    "my_info", "learn",
+    "my_info", "learn", "self_development",
     "file_create", "file_read", "file_list",
     "scheduled_task_create", "scheduled_task_list", "scheduled_task_pause",
     "scheduled_task_resume", "scheduled_task_delete",
@@ -131,7 +131,8 @@ def apply(src, package, replace):
         shutil.copyfile(src / name, package / name)
 
     # 1) The prompt, whole, in its own file: the app's engine reads it, the developer profile stays for the rest.
-    for name in ("clawhub_catalog.py", "clawhub_browse.py", "calculator_app.py", "clawhub_browse_tests.py", "calculator_app_tests.py"):
+    for name in ("clawhub_catalog.py", "clawhub_browse.py", "calculator_app.py", "clawhub_browse_tests.py", "calculator_app_tests.py",
+                 "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py"):
         shutil.copyfile(src / name, package / name)
     replace(package / "tools.py", "from . import weather as _weather",
             "from . import calculator_app, clawhub_browse, clawhub_catalog  # noqa: F401 - register tools\n"
@@ -285,9 +286,8 @@ def apply(src, package, replace):
     for name in UI_FILES:
         shutil.copyfile(src / "assistant_ui" / name, package / "ui" / name)
 
-    # 7) The page's files can be hot-fixed like the old ones; and the engine is not replaced on its own from the
-    # other project's update channel (that build has the developer interface and prompt: an update there would
-    # silently undo this assistant). This app's updates are its own APKs; the user can still switch it on.
+    # Keep the developer engine's separate opt-in update channel. The Android host uses its packaged
+    # permission policy and updates its learned routing programs through workflow_lab.
     _soft(package / "evolution.py", '    "ui/index.html",\n',
           '    "ui/index.html",\n    "ui/assistant.js",\n    "ui/assistant.css",\n')
     _soft(package / "auto_update.py", "return settings.user().get('automatic_updates', True) is True",

@@ -134,14 +134,14 @@ final class Setup {
         Map<String, String> env = pb.environment();
         env.put("HOME", home.getPath());
         env.put("PYTHONHOME", python.getPath());
-        String enginePath = app.getPath();
         String packagedBuild = String.valueOf(BuildConfig.VERSION_CODE);
-        File candidate = CandidateSelection.select(home, packagedBuild, UPDATE_COMPAT);
-        if (candidate != null) {
-            enginePath = candidate.getPath() + File.pathSeparator + enginePath;
-            env.put("NEWAL_ACTIVE_REVISION", candidate.getName());
-        }
-        env.put("PYTHONPATH", enginePath);
+        // The signed APK supplies the interpreter and its permission policy. Learned workflow programs
+        // run inside the packaged interpreter and never become import paths, including on legacy upgrades.
+        env.remove("NEWAL_ACTIVE_REVISION");
+        env.put("PYTHONPATH", app.getPath());
+        env.put("PYTHONSAFEPATH", "1");
+        env.put("PYTHONNOUSERSITE", "1");
+        env.put("NEWAL_WORKFLOW_ENGINE", "1");
         env.put("NEWAL_PACKAGED_BUILD", packagedBuild);
         env.put("NEWAL_UPDATE_COMPAT", UPDATE_COMPAT);
         env.put("NEWAL_PACKAGED_ENGINE", app.getPath());

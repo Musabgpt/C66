@@ -24,12 +24,16 @@ def asset_url(version):
 
 
 def enabled():
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        return False
     return settings.user().get('automatic_updates', True) is True
 
 
 def configure(value):
     if type(value) is not bool:
         raise tools.ToolError('enabled must be a boolean')
+    if value:
+        e.require_developer_engine()
     with _LOCK:
         settings.save({'automatic_updates': value})
         return status()
@@ -81,6 +85,7 @@ def read_feed():
 
 
 def request_activation(candidate, automatic=False):
+    e.require_developer_engine()
     with _LOCK:
         path = e.candidate(candidate)
         record = e._record(candidate)
@@ -100,6 +105,8 @@ def cancel_revision(candidate):
 
 
 def status():
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        return {'state': 'packaged', 'enabled': False, 'restart_ready': False}
     with _LOCK:
         record = _record()
         candidate = record.get('candidate')
@@ -114,6 +121,8 @@ def status():
 
 
 def apply_pending(service):
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        return {'state': 'packaged', 'restart_ready': False}
     with _LOCK, service.lock:
         record = status()
         if record.get('state') != 'waiting_idle' or (record.get('automatic_requested') and not enabled()):
@@ -187,6 +196,11 @@ def check(service):
 
 
 def start(service):
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        if os.environ.get("NEWAL_DISABLE_AUTOMATION") == "1":
+            return None
+        from . import workflow_lab
+        return workflow_lab.start()
     # Verification subprocesses and desktop/CI imports must never start network jobs.
     if os.environ.get('NEWAL_DISABLE_AUTOMATION') == '1' or not os.environ.get('NEWAL_PACKAGED_ENGINE'):
         return None

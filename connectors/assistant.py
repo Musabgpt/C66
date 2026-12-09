@@ -381,6 +381,13 @@ def after_turn(agent, error=""):
     and a review that fails changes nothing."""
     if not active() or getattr(agent, "depth", 0):
         return None
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        try:
+            workflow_lab.run_due()
+            if not error:
+                workflow_lab.observe(agent)
+        except (OSError, ValueError):
+            pass
     request, steps, answer = turn_steps(agent)
     session = str(getattr(agent.session, "id", ""))
     if not worth_reviewing(steps, error) or session in _reviewing:
@@ -418,6 +425,8 @@ def route(handler, method, path, body=None):
             handler._json(state())
         elif method == "POST" and path == "/api/assistant":
             handler._json(update(body))
+        elif method == "GET" and path == "/api/assistant/development":
+            handler._json(workflow_lab.report())
         elif method == "GET" and path == "/api/assistant/browser":
             # The assistant's own browser, for the small live window in the conversation: its screen as a JPEG
             # (?shot=1), or where it is.
@@ -496,7 +505,9 @@ def t_learn(ctx, lesson, about=""):
     return "Kept for next time: " + kept, {"lesson": kept}
 
 
-NAMES = ["my_info", "learn"]
+from . import workflow_lab  # registers self_development after the assistant tools
+
+NAMES = ["my_info", "learn", "self_development"]
 
 # The mail the assistant sends is a whole message, and an answer goes into the conversation it answers
 # (assistant_mail.py takes the place of the engine's gmail_send and adds gmail_reply).

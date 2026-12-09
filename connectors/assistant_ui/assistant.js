@@ -11,6 +11,11 @@
   var WORDS = {
     ar: {
       placeholder: "اكتب طلبك أو تحدّث…",
+      point_color: "لون البكسل عند نقطة التحديد (sRGB)",
+      development: "تطوير المهارات", development_sub: "العبارات التي تعلّمها المساعد ونتائج اختبارها",
+      dev_benchmark: "اختبار اختيار المهارة", dev_before: "قبل التعلّم", dev_after: "بعد التعلّم",
+      dev_learned: "العبارات النشطة", dev_real: "مقارنات من الاستخدام الفعلي", dev_version: "إصدار التطبيق",
+      dev_targets: { meeting_minutes: "محضر الاجتماع", cornell_notes: "ملاحظات كورنيل", rank_tasks: "ترتيب المهام", weekly_review: "مراجعة الأسبوع" },
       select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
       morning: "صباح الخير", evening: "مساء الخير", hello_sub: "ماذا أنجز لك اليوم؟",
       setup: "فعّل التحكم بالهاتف ليعمل المساعد داخل تطبيقاتك.", enable: "تفعيل",
@@ -60,6 +65,11 @@
     },
     en: {
       placeholder: "Type or say what you need…",
+      point_color: "Pixel color at the selected point (sRGB)",
+      development: "Skill development", development_sub: "Learned phrases and their test results",
+      dev_benchmark: "Workflow selection test", dev_before: "Before learning", dev_after: "After learning",
+      dev_learned: "Active phrases", dev_real: "Comparisons from actual use", dev_version: "App build",
+      dev_targets: { meeting_minutes: "Meeting minutes", cornell_notes: "Cornell notes", rank_tasks: "Task prioritization", weekly_review: "Weekly review" },
       select_part: "Tap a part of the preview to ask about it", selected_part: "Selected area", ask_part: "Explain what I marked inside the circle.",
       morning: "Good morning", evening: "Good evening", hello_sub: "What can I get done for you today?",
       setup: "Turn on phone control so the assistant can work inside your apps.", enable: "Turn on",
@@ -293,6 +303,8 @@
     var top = Math.max(firstRow, Math.min(endRow - crop.height, Math.round(y - crop.height / 2)));
     var ctx = crop.getContext("2d");
     ctx.drawImage(img, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
+    var pixel = ctx.getImageData(Math.floor(x - left), Math.floor(y - top), 1, 1).data;
+    var color = "#" + Array.from(pixel.slice(0, 3), function (value) { return value.toString(16).padStart(2, "0"); }).join("");
     ctx.beginPath();
     ctx.arc(x - left, y - top, 10, 0, Math.PI * 2);
     ctx.lineWidth = 4;
@@ -302,7 +314,7 @@
     ctx.strokeStyle = "#175cd3";
     ctx.stroke();
     S.files = S.files.filter(function (f) { return !f.preview; });
-    S.files.push({ name: t("selected_part"), preview: crop.toDataURL("image/jpeg", 0.94) });
+    S.files.push({ name: t("selected_part"), color: color, preview: crop.toDataURL("image/jpeg", 0.94) });
     renderAttached();
     $("#input").focus();
   }
@@ -758,6 +770,7 @@
     if (!text && files.length) text = t("with_files");
     if (!text) return;
     if (files.length) {
+      if (part && part.color) text += "\n\n" + t("point_color") + " " + part.color;
       text += FILES_MARK + files.map(function (f) { return f.path; }).join("\n");
       S.files = [];
       renderAttached();
@@ -986,6 +999,29 @@
     api("/api/assistant/open", { page: "notification_access" }).catch(function (e) { toast(e.message); });
   }
 
+  function openDevelopment() {
+    var body = openSheet(t("development"));
+    api("/api/assistant/development").then(function (data) {
+      var history = data.history || [];
+      var latest = history[history.length - 1];
+      var card = el("div", "card");
+      body.appendChild(card);
+      card.appendChild(row(t("dev_version"), String(data.build)));
+      if (latest && latest.active_benchmark) {
+        var score = latest.active_benchmark;
+        card.appendChild(row(t("dev_benchmark"), t("dev_before") + " " + score.baseline + "/" + score.total
+          + " · " + t("dev_after") + " " + score.passed + "/" + score.total));
+      }
+      card.appendChild(row(t("dev_real"), String(data.live_comparisons || 0)));
+      body.appendChild(el("div", "group", t("dev_learned") + " (" + data.instructions.length + ")"));
+      var rules = el("div", "card");
+      data.instructions.forEach(function (item) {
+        rules.appendChild(row(item.when, WORDS[S.lang].dev_targets[item.suggest] || item.suggest));
+      });
+      body.appendChild(rules);
+    }).catch(function (e) { body.appendChild(el("div", "empty-note", e.message)); });
+  }
+
   function openSettings() {
     var body = openSheet(t("settings"));
     var st = phoneStatus();
@@ -1066,6 +1102,9 @@
     more.onclick = openLessons;
     learnt.appendChild(more);
     how.appendChild(learnt);
+    var development = row(t("development"), t("development_sub"));
+    stateOrButton(development, false, "", t("development"), openDevelopment);
+    how.appendChild(development);
     if (phone && phone.openTaskMemory) {
       var skills = row(t("skills"));
       var go = el("button", "btn small", "›");

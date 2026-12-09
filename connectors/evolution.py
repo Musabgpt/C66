@@ -165,6 +165,11 @@ def _packaged_build():
     return os.environ.get("NEWAL_PACKAGED_BUILD", "host")
 
 
+def require_developer_engine():
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        raise tools.ToolError("This phone evolves local workflow programs. Install a signed APK to change the host engine.")
+
+
 def _compatibility():
     return os.environ.get("NEWAL_UPDATE_COMPAT", UPDATE_COMPATIBILITY)
 
@@ -260,6 +265,7 @@ print('runtime startup and critical API probe passed')
 
 
 def _run_verification(p, record):
+    require_developer_engine()
     before = digest(p / "newal_code")
     env = dict(os.environ)
     env["PYTHONPATH"] = str(p) + os.pathsep + str(Path(__file__).resolve().parent.parent)
@@ -300,6 +306,7 @@ def _run_verification(p, record):
     ["goal"], "exec",
 )
 def prepare(ctx, goal, checks=None):
+    require_developer_engine()
     cid = secrets.token_hex(12)
     p = home() / "candidates" / cid
     p.mkdir(parents=True)
@@ -429,6 +436,7 @@ class SelfUpdateManager:
     """Single staged-update path shared by API, tools and Android activation."""
 
     def stage(self, source, expected_sha256, allow_downgrade=False):
+        require_developer_engine()
         expected_sha256 = str(expected_sha256 or "").lower()
         if len(expected_sha256) != 64 or any(c not in "0123456789abcdef" for c in expected_sha256):
             raise tools.ToolError("A lowercase SHA-256 for the update archive is required")
@@ -707,6 +715,7 @@ def _selection_valid(marker):
 
 
 def activate(cid):
+    require_developer_engine()
     p = candidate(cid)
     record = _record(cid)
     if record.get("kind") == "update":
@@ -862,6 +871,12 @@ def dynamic_file(relative):
 
 
 def status():
+    if os.environ.get("NEWAL_WORKFLOW_ENGINE") == "1":
+        from . import auto_update
+        return {"automatic": auto_update.status(), "active": {}, "candidates": [], "candidate": {},
+                "current": {"packaged_build": _packaged_build(), "compatibility_id": _compatibility(),
+                            "revision": "packaged", "version_code": _int_version(_packaged_build())},
+                "update": {"state": "up_to_date"}, "rollback_available": False, "workflow_report": "/api/assistant/development"}
     records = []
     for file in sorted(home().glob("*.json")):
         if file.name in ("active.json", "update-state.json", "last-failure.json"):
