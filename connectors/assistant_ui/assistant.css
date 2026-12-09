@@ -134,9 +134,12 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .browser-bar { display: flex; align-items: center; padding: 6px 9px; background: var(--accent-soft); font-size: 12px; color: var(--muted); }
 .browser-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; margin-inline-end: 7px; }
 .browser-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.browser-screen { height: 0; background: #fff; overflow: hidden; }
-.browser-screen.on { height: auto; max-height: 300px; }
+.browser-screen { display: none; width: 100%; padding: 0; border: 0; background: #fff; overflow: hidden; cursor: crosshair; }
+.browser-screen.on { display: block; max-height: 300px; }
 .browser-screen img { display: block; width: 100%; height: auto; }
+.browser-hint { display: none; }
+.browser-screen.on + .browser-hint { display: block; padding: 4px 10px; font-size: 12px; color: var(--muted); }
+.part-thumb { width: 48px; height: 32px; object-fit: contain; margin-inline-end: 6px; }
 .browser-pages a { display: block; padding: 8px 10px; overflow-wrap: anywhere; color: var(--accent); }
 .browser-ask, .browser-open { min-height: 44px; padding: 6px 10px; background: var(--surface); color: var(--accent); border: 0; font: inherit; font-size: 13px; }
 

@@ -11,6 +11,7 @@
   var WORDS = {
     ar: {
       placeholder: "اكتب طلبك أو تحدّث…",
+      select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
       morning: "صباح الخير", evening: "مساء الخير", hello_sub: "ماذا أنجز لك اليوم؟",
       setup: "فعّل التحكم بالهاتف ليعمل المساعد داخل تطبيقاتك.", enable: "تفعيل",
       mail: "البريد", mail_sub: "اقرأ الجديد ولخّص المهم", mail_text: "اقرأ بريدي الجديد ولخّص لي المهم وما يحتاج رداً.",
@@ -59,6 +60,7 @@
     },
     en: {
       placeholder: "Type or say what you need…",
+      select_part: "Tap a part of the preview to ask about it", selected_part: "Selected area", ask_part: "Explain what I marked inside the circle.",
       morning: "Good morning", evening: "Good evening", hello_sub: "What can I get done for you today?",
       setup: "Turn on phone control so the assistant can work inside your apps.", enable: "Turn on",
       mail: "Email", mail_sub: "Read what is new, summarised", mail_text: "Read my new email and summarise what matters and what needs a reply.",
@@ -228,11 +230,15 @@
     where.dir = "auto";
     bar.appendChild(where);
     card.appendChild(bar);
-    var screen = el("div", "browser-screen");
+    var screen = el("button", "browser-screen");
+    screen.type = "button";
+    screen.setAttribute("aria-label", t("select_part"));
+    screen.onclick = function (event) { selectBrowserPart(L.browser.img, screen, event); };
     var img = el("img");
     img.alt = "";
     screen.appendChild(img);
     card.appendChild(screen);
+    card.appendChild(el("span", "browser-hint", t("select_part")));
     var pages = el("div", "browser-pages");
     card.appendChild(pages);
     var ask = el("button", "browser-ask", t("ask_page"));
@@ -262,10 +268,43 @@
     next.onload = function () {
       L.browser.fetching = false;
       if (!next.width || browserLast !== L || !document.body.contains(L.browser.card)) return;
-      L.browser.img.src = next.src;
+      next.alt = "";
+      L.browser.screen.replaceChild(next, L.browser.img);
+      L.browser.img = next;
       L.browser.screen.classList.add("on");
     };
     next.src = "/api/assistant/browser?shot=1&t=" + Date.now();
+  }
+  function selectBrowserPart(img, button, event) {
+    var rect = img.getBoundingClientRect(), visible = button.getBoundingClientRect();
+    if (!rect.width || !rect.height || !img.complete || !img.naturalWidth) return;
+    var scaleY = img.naturalHeight / rect.height;
+    var firstRow = Math.max(0, Math.ceil((visible.top - rect.top) * scaleY));
+    var endRow = Math.min(img.naturalHeight, Math.floor((visible.bottom - rect.top) * scaleY));
+    if (endRow <= firstRow) return;
+    var px = event.detail ? event.clientX : visible.left + visible.width / 2;
+    var py = event.detail ? event.clientY : visible.top + visible.height / 2;
+    var x = Math.max(0, Math.min(img.naturalWidth - 1, (px - rect.left) * img.naturalWidth / rect.width));
+    var y = Math.max(firstRow, Math.min(endRow - 1, (py - rect.top) * scaleY));
+    var crop = document.createElement("canvas");
+    crop.width = Math.min(img.naturalWidth, Math.max(260, Math.round(img.naturalWidth * 0.75)));
+    crop.height = Math.min(endRow - firstRow, Math.round(crop.width * 0.65));
+    var left = Math.max(0, Math.min(img.naturalWidth - crop.width, Math.round(x - crop.width / 2)));
+    var top = Math.max(firstRow, Math.min(endRow - crop.height, Math.round(y - crop.height / 2)));
+    var ctx = crop.getContext("2d");
+    ctx.drawImage(img, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
+    ctx.beginPath();
+    ctx.arc(x - left, y - top, 10, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#175cd3";
+    ctx.stroke();
+    S.files = S.files.filter(function (f) { return !f.preview; });
+    S.files.push({ name: t("selected_part"), preview: crop.toDataURL("image/jpeg", 0.94) });
+    renderAttached();
+    $("#input").focus();
   }
   function browserWatch(L) {
     clearInterval(browserTimer);
@@ -383,6 +422,12 @@
     box.hidden = !S.files.length;
     S.files.forEach(function (f, i) {
       var chip = el("span", "chip");
+      if (f.preview) {
+        var thumb = el("img", "part-thumb");
+        thumb.alt = "";
+        thumb.src = f.preview;
+        chip.appendChild(thumb);
+      }
       var label = el("span", "chip-name", f.name);
       label.dir = "auto";
       chip.appendChild(label);
@@ -652,6 +697,8 @@
 
   // ------------------------------------------------------------------ sessions
   function clearThread() {
+    S.files = S.files.filter(function (f) { return !f.preview; });
+    renderAttached();
     $("#messages").innerHTML = "";
     $("#approvals").innerHTML = "";
     hideReplies();
@@ -694,9 +741,22 @@
 
   function send(text, voiceId) {
     text = String(text || "").trim();
+    if (S.busy) return;
     var files = voiceId ? [] : S.files.slice();
+    var part = files.find(function (f) { return f.preview; });
+    if (part && !part.path) {
+      if (part.saving) return;
+      part.saving = true;
+      api("/api/assistant/upload", { name: "page-selection-" + Date.now() + ".jpg", data: part.preview.split(",")[1] })
+        .then(function (d) {
+          if (S.files.indexOf(part) < 0) return;
+          part.path = d.file.path;
+          send(text || t("ask_part"), voiceId);
+        }).catch(function (e) { part.saving = false; toast(e.message || t("offline"), 5000); });
+      return;
+    }
     if (!text && files.length) text = t("with_files");
-    if (!text || S.busy) return;
+    if (!text) return;
     if (files.length) {
       text += FILES_MARK + files.map(function (f) { return f.path; }).join("\n");
       S.files = [];
