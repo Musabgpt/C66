@@ -31,7 +31,7 @@ ASSISTANT = (
     "phone", "screen_look", "phone_routine", "phone_sequence", "phone_agent",
     "browser", "browser_agent",
     "web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse", "clawhub_workflow", "calculator_app",
-    "my_info", "learn", "self_development",
+    "my_info", "learn", "self_development", "text_skill",
     "file_create", "file_read", "file_list",
     "scheduled_task_create", "scheduled_task_list", "scheduled_task_pause",
     "scheduled_task_resume", "scheduled_task_delete",
@@ -132,7 +132,7 @@ def apply(src, package, replace):
 
     # 1) The prompt, whole, in its own file: the app's engine reads it, the developer profile stays for the rest.
     for name in ("clawhub_catalog.py", "clawhub_browse.py", "calculator_app.py", "clawhub_browse_tests.py", "calculator_app_tests.py",
-                 "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py"):
+                 "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py"):
         shutil.copyfile(src / name, package / name)
     replace(package / "tools.py", "from . import weather as _weather",
             "from . import calculator_app, clawhub_browse, clawhub_catalog  # noqa: F401 - register tools\n"
@@ -237,7 +237,10 @@ def apply(src, package, replace):
                             "                from . import assistant\n"
                             "                learned = assistant.lessons_note(self.memory, text)\n"
                             "                language = assistant.language_note(text)\n"
-                            "                from . import clawhub_catalog\n"
+                            "                from . import clawhub_catalog, text_skills\n"
+                            "                named = text_skills.task_note(text, self.memory)\n"
+                            "                if named:\n"
+                            "                    parts.append(named)\n"
                             "                workflow = clawhub_catalog.task_note(text)\n"
                             "                if workflow:\n"
                             "                    parts.append(workflow)\n"

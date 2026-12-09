@@ -505,9 +505,9 @@ def t_learn(ctx, lesson, about=""):
     return "Kept for next time: " + kept, {"lesson": kept}
 
 
-from . import workflow_lab  # registers self_development after the assistant tools
+from . import text_skills, workflow_lab  # register the local skill tools
 
-NAMES = ["my_info", "learn", "self_development"]
+NAMES = ["my_info", "learn", "self_development", "text_skill"]
 
 # The mail the assistant sends is a whole message, and an answer goes into the conversation it answers
 # (assistant_mail.py takes the place of the engine's gmail_send and adds gmail_reply).

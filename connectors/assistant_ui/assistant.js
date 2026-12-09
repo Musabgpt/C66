@@ -12,6 +12,7 @@
     ar: {
       placeholder: "اكتب طلبك أو تحدّث…",
       point_color: "لون البكسل عند نقطة التحديد (sRGB)",
+      d_text_skill: "مهارة نصية محلية", d_development: "فحص تطوير المهارات",
       development: "تطوير المهارات", development_sub: "العبارات التي تعلّمها المساعد ونتائج اختبارها",
       dev_benchmark: "اختبار اختيار المهارة", dev_before: "قبل التعلّم", dev_after: "بعد التعلّم",
       dev_learned: "العبارات النشطة", dev_real: "مقارنات من الاستخدام الفعلي", dev_version: "إصدار التطبيق",
@@ -66,6 +67,7 @@
     en: {
       placeholder: "Type or say what you need…",
       point_color: "Pixel color at the selected point (sRGB)",
+      d_text_skill: "Local text skill", d_development: "Checking skill development",
       development: "Skill development", development_sub: "Learned phrases and their test results",
       dev_benchmark: "Workflow selection test", dev_before: "Before learning", dev_after: "After learning",
       dev_learned: "Active phrases", dev_real: "Comparisons from actual use", dev_version: "App build",
@@ -212,6 +214,7 @@
       return t(steps[op] || "d_read");
     }
     var plain = {
+      self_development: "d_development", text_skill: "d_text_skill",
       calculator_app: "d_calculator", clawhub_search: "d_catalog", clawhub_browse: "d_catalog", clawhub_workflow: "d_workflow",
       file_create: "d_file", file_read: "d_file_read", file_list: "d_files", gmail_reply: "d_send_mail",
       phone_sequence: "d_steps", phone_routine: "d_routine", phone_agent: "d_agent", screen_look: "d_look",

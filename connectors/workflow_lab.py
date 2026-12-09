@@ -283,7 +283,7 @@ def report():
 def source_inventory():
     root = Path(__file__).resolve().parent
     result = {}
-    for name in ("assistant", "clawhub_catalog", "workflow_lab", "workflow_examples", "own_browser", "assistant_memory"):
+    for name in ("assistant", "clawhub_catalog", "workflow_lab", "workflow_examples", "text_skills", "own_browser", "assistant_memory"):
         with (root / (name + ".py")).open(encoding="utf-8") as handle:
             source = handle.read(256001)
         if len(source) > 256000:
