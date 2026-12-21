@@ -61,7 +61,9 @@ final class LiveBar {
                 v -> guide.toggleNumbers());
         button(row, guide.t("اكتب", "Type"), guide.t("اكتب أمرًا", "Type command"), 0xff21474e, WHITE,
                 v -> editing(!editing()));
-        mic = button(row, guide.t("صوت", "Voice"), guide.t("أمر صوتي", "Voice command"), MINT, INK, v -> guide.voice());
+        mic = button(row, guide.t("صوت", "Voice"), guide.t("أمر صوتي، اضغط مطولًا لثلاثة أوامر", "Voice command, hold for three turns"),
+                MINT, INK, v -> guide.voice(1));
+        mic.setOnLongClickListener(v -> { guide.voice(3); return true; });
         button(row, "■", guide.t("إيقاف المهمة", "Stop action"), 0xff723f42, 0xffffded7, v -> guide.stop());
         button(row, "×", guide.t("إنهاء الجلسة", "End session"), 0xff21474e, WHITE, v -> service.endGuide());
         editor = new LinearLayout(service);
@@ -152,6 +154,8 @@ final class LiveBar {
     void recording(boolean on) {
         mic.setBackground(shape(on ? 0xffffcbab : MINT, 16));
         mic.setText(on ? guide.t("ألغِ", "Cancel") : guide.t("صوت", "Voice"));
+        mic.setContentDescription(on ? guide.t("إيقاف الاستماع", "Stop listening")
+                : guide.t("أمر صوتي، اضغط مطولًا لثلاثة أوامر", "Voice command, hold for three turns"));
     }
 
     private void move() {

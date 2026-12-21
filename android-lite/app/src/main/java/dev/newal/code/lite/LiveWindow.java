@@ -156,8 +156,15 @@ final class LiveWindow {
         if (old != null && old.length() > 0 && !field.isShowingHintText()) return false;
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                && field.refresh() && text.contentEquals(field.getText() == null ? "" : field.getText());
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    /** WebView commits text asynchronously. Verification must never repeat the write. */
+    boolean containsTypedText(String text) {
+        if (field == null || !current() || !field.refresh() || !field.isVisibleToUser()
+                || !field.isEditable() || sensitive(field)) return false;
+        CharSequence value = field.getText();
+        return value != null && text.contentEquals(value);
     }
 
     boolean scroll(boolean down) {

@@ -31,6 +31,19 @@ public class LiveCommandTest {
         assertEquals(-1, LiveCommand.match(labels, "", true));
     }
 
+    @Test public void explicitBrowserRequestsKeepPathCaseAndCannotBecomeAppCommands() {
+        LiveCommand site = LiveCommand.parse("افتح موقع example.org/Books?Q=Alef").get(0);
+        assertEquals(LiveCommand.Kind.WEB, site.kind);
+        assertEquals("https://example.org/Books?Q=Alef", site.value);
+        assertEquals("https://example.org", LiveCommand.parse("open website example dot org").get(0).value);
+        assertEquals("https://example.org", LiveCommand.parse("افتح موقع example نقطة org").get(0).value);
+        assertEquals(LiveCommand.Kind.TYPE, LiveCommand.parse("اكتب افتح موقع example.org").get(0).kind);
+        for (String raw : Arrays.asList("file:///private", "https://user:pass@example.org", "javascript:alert(1)",
+                "example.org then tap settings", "https://example.org\\@evil.com")) {
+            assertTrue(raw, LiveCommand.parse("open website " + raw).isEmpty());
+        }
+    }
+
     @Test public void keypadGlyphsAreBoundToTheButtonThatActuallyDisplaysThem() {
         List<String> labels = Arrays.asList("الحساب", "الحساب", "۹", "ضرب");
         List<String> symbols = Arrays.asList("", "=", "9", "×");

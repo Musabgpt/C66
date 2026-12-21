@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Parse an explicit command from the live bar. Never parse the text of another app as a command. */
 final class LiveCommand {
-    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
+    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, WEB, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
     final Kind kind;
     final String value;
 
@@ -18,6 +18,9 @@ final class LiveCommand {
 
     private static final Pattern TYPE = Pattern.compile("^(?:اكتب|أكتب|type|enter text)\\s+(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern WEBSITE = Pattern.compile(
+            "^(?:(?:افتح|إفتح|أفتح)\\s+(?:موقع|صفحة|رابط)|open (?:website|page|site)|browse to)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern POINT = Pattern.compile(
             "^(?:وين|اين|دلني علي|اشرح لي مكان|حدد|وريني|ارني|show me|find|highlight|where is|point to) (?:زر |the |button )?(.+)$");
     private static final Pattern TAP = Pattern.compile("^(?:اضغط|انقر|اكبس|المس|tap|click|press) (?:علي |زر |the |button )?(.+)$");
@@ -62,6 +65,20 @@ final class LiveCommand {
         if (typing.matches()) {
             // Dictation is opaque. A "then" in the passage cannot become an action.
             result.add(new LiveCommand(Kind.TYPE, typing.group(1)));
+            return result;
+        }
+        Matcher site = WEBSITE.matcher(phrase.trim());
+        if (site.matches()) {
+            // Leave case-sensitive paths and query parameters untouched.
+            String url = site.group(1).trim().replaceAll("(?i)\\s+(?:dot|نقطة|نقطه)\\s+", ".");
+            if (url.matches(".*[\\s\\p{Cntrl}\\\\].*")) return result;
+            if (!url.contains("://")) url = "https://" + url;
+            try {
+                java.net.URI uri = java.net.URI.create(url);
+                if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                        || uri.getHost() == null || uri.getRawUserInfo() != null) return result;
+                result.add(new LiveCommand(Kind.WEB, url));
+            } catch (IllegalArgumentException malformed) { /* no app fallback for invalid addresses */ }
             return result;
         }
         String[] parts = fold(phrase).split("\\s+(?:ثم|وبعدين|بعدين|then|and then)\\s+", -1);

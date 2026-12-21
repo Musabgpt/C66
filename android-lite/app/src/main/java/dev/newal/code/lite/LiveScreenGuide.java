@@ -47,6 +47,7 @@ final class LiveScreenGuide {
     private LiveWindow marked;
     private LiveWindow.Button pointed, expectedClick;
     private SpeechRecognizer mic;
+    private int remainingVoiceTurns;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { service.endGuide(); }
     };
@@ -202,6 +203,7 @@ final class LiveScreenGuide {
     void beginEdit() {
         keepAlive();
         revision++;
+        remainingVoiceTurns = 0;
         executing = false;
         expectedClick = null;
         endMic();
@@ -226,6 +228,10 @@ final class LiveScreenGuide {
     private boolean valid(int token) { return !closed && token == revision; }
 
     void submit(String text, boolean ask) {
+        submit(text, ask, 0);
+    }
+
+    private void submit(String text, boolean ask, int extraTurns) {
         beginEdit();
         int token = revision;
         started = SystemClock.elapsedRealtime();
@@ -246,6 +252,10 @@ final class LiveScreenGuide {
             case CANCEL: stop(); return;
             case CLOSE: service.endGuide(); return;
             case HIDE: clearMarks(); bar.setStatus(t("أخفيت الأرقام", "Numbers hidden")); return;
+            case WEB:
+                clearMarks();
+                visit(token, cmd.value);
+                return;
             case OPEN:
                 clearMarks();
                 try {
@@ -264,12 +274,74 @@ final class LiveScreenGuide {
         final LiveWindow reference = marked;
         final LiveWindow.Button last = pointed;
         clearMarks();
+        remainingVoiceTurns = extraTurns;
         executing = true;
         bar.setStatus(t("أتحقق من الشاشة…", "Checking the screen…"));
         ui.postDelayed(() -> step(token, plan, 0, -1, reference, last), 135);
     }
 
     private interface UseWindow { void run(LiveWindow screen); }
+
+    private void visit(int token, String address) {
+        bar.setStatus(t("أتحقق من العنوان…", "Checking address…"));
+        InAppBrowser browser = InAppBrowser.get(service);
+        adviser.execute(() -> {
+            if (!valid(token)) return;
+            boolean accepted;
+            try { accepted = browser.acceptsAddress(address); }
+            catch (RuntimeException invalid) { accepted = false; }
+            final boolean allowed = accepted;
+            ui.post(() -> {
+                if (!valid(token) || !LiveWindow.unlocked(service)) return;
+                if (!allowed) { fail(t("تعذّر التحقق من الرابط العام", "Cannot validate this public link")); return; }
+                try {
+                    service.startActivity(new Intent(service, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    bar.setStatus(t("أفتح متصفح المحادثة…", "Opening the chat browser…"));
+                    ui.postDelayed(() -> visitProgress(token, browser, address, -1, 0), 190);
+                } catch (RuntimeException denied) { fail(t("تعذّر إظهار المتصفح", "Cannot show the browser")); }
+            });
+        });
+    }
+
+    private void visitProgress(int token, InAppBrowser browser, String address, int expected, int round) {
+        if (!valid(token) || !LiveWindow.unlocked(service)) return;
+        try {
+            int page = expected < 0 ? browser.openValidatedLivePage(address) : expected;
+            if (page < 0 && round >= 22) { fail(t("لم يظهر المتصفح", "Browser did not appear")); return; }
+            if (page >= 0) {
+                String host = browser.livePageHost(page);
+                if (host != null) {
+                    if (host.isEmpty()) fail(t("تعذّر تأكيد فتح الصفحة", "Could not verify the page"));
+                    else bar.setStatus(t("ظهرت الصفحة · ", "Page visible · ") + host);
+                    return;
+                }
+            }
+            if (round >= 80) { fail(t("لم يكتمل التحميل بعد", "Page still loading")); return; }
+            ui.postDelayed(() -> visitProgress(token, browser, address, page, round + 1), 180);
+        } catch (RuntimeException gone) { fail(t("تعذّر فتح الصفحة", "Page unavailable")); }
+    }
+
+    private void verifyText(int token, LiveWindow screen, String text, int round) {
+        if (!valid(token)) return;
+        reader.execute(() -> {
+            if (!valid(token)) return;
+            boolean matched;
+            try { matched = screen.containsTypedText(text); }
+            catch (RuntimeException gone) { matched = false; }
+            final boolean found = matched;
+            ui.post(() -> {
+                if (!valid(token)) return;
+                if (found) {
+                    bar.setStatus(t("تأكدت من ظهور النص", "Text verified in the field"));
+                } else if (round < 4) {
+                    ui.postDelayed(() -> verifyText(token, screen, text, round + 1), 175);
+                } else {
+                    fail(t("راجع الحقل · لم أتمكّن من تأكيد النص", "Check the field · text could not be verified"));
+                }
+            });
+        });
+    }
+
     private void inspect(int token, UseWindow action) {
         if (!valid(token)) return;
         reader.execute(() -> {
@@ -285,6 +357,7 @@ final class LiveScreenGuide {
     }
 
     private void fail(String message) {
+        remainingVoiceTurns = 0;
         executing = false;
         expectedClick = null;
         bar.setStatus(message);
@@ -298,7 +371,12 @@ final class LiveScreenGuide {
                 return;
             }
             LiveCommand c = plan.get(index);
-            if (c.kind == LiveCommand.Kind.MARK) { executing = false; showNumbers(screen); return; }
+            if (c.kind == LiveCommand.Kind.MARK) {
+                executing = false;
+                showNumbers(screen);
+                resumeVoice(token, screen);
+                return;
+            }
             if (c.kind == LiveCommand.Kind.SCROLL) {
                 if (!screen.scroll(c.value.equals("down"))) { fail(t("تعذّر التمرير", "Cannot scroll here")); return; }
             } else if (c.kind == LiveCommand.Kind.TYPE) {
@@ -306,6 +384,10 @@ final class LiveScreenGuide {
                     fail(t("اختر حقلًا فارغًا غير محمي أولًا", "Select an empty non-private field first"));
                     return;
                 }
+                executing = false;
+                bar.setStatus(t("أتحقق من النص…", "Verifying text…"));
+                ui.postDelayed(() -> verifyText(token, screen, c.value, 0), 105);
+                return;
             } else {
                 int number = LiveCommand.number(c.value);
                 boolean previous = c.value.matches("عليه|عليها|هذا|هذا الزر|it|that|that one");
@@ -352,10 +434,13 @@ final class LiveScreenGuide {
                 expectedClick = null;
                 if (c.kind != LiveCommand.Kind.POINT) {
                     long elapsed = SystemClock.elapsedRealtime() - started;
-                    String count = plan.size() == 1 ? "" : plan.size() + t(" خطوات · ", " steps · ");
-                    bar.setStatus(t("تم · ", "Done · ") + count + elapsed + t(" مللي ثانية", " ms"));
+                    String count = plan.size() == 1 ? (c.kind == LiveCommand.Kind.TAP
+                            ? t("أرسلت النقرة · ", "Tap sent · ") : t("طلبت التمرير · ", "Scroll sent · "))
+                            : plan.size() + t(" خطوات · ", " steps · ");
+                    bar.setStatus(count + elapsed + t(" مللي ثانية", " ms"));
                     ui.postDelayed(() -> { if (valid(token)) clearMarks(); }, 780);
                 }
+                resumeVoice(token, screen);
             }
         });
     }
@@ -399,8 +484,21 @@ final class LiveScreenGuide {
         });
     }
 
-    void voice() {
-        if (mic != null) { stop(); return; }
+    private void resumeVoice(int token, LiveWindow screen) {
+        if (remainingVoiceTurns <= 0) return;
+        ui.postDelayed(() -> {
+            if (!valid(token) || remainingVoiceTurns <= 0 || bar.editing() || mic != null) return;
+            int left = remainingVoiceTurns;
+            remainingVoiceTurns = 0;
+            inspect(token, live -> {
+                if (live.windowId == screen.windowId && live.pkg.equals(screen.pkg)) voice(left);
+            });
+        }, 850);
+    }
+
+    void voice(int turns) {
+        if (mic != null || remainingVoiceTurns > 0) { stop(); return; }
+        if (turns < 1 || turns > 3 || !LiveWindow.unlocked(service)) return;
         bar.editing(false);
         beginEdit();
         if (service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
@@ -411,13 +509,14 @@ final class LiveScreenGuide {
         int token = revision;
         try {
             mic = SpeechRecognizer.createSpeechRecognizer(service);
-            mic.setRecognitionListener(new Voice(token));
+            mic.setRecognitionListener(new Voice(token, turns));
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, ar ? "ar" : "en")
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             bar.recording(true);
-            bar.setStatus(t("أستمع لأمر واحد…", "Listening for a command…"));
+            bar.setStatus(turns == 1 ? t("أستمع لأمر واحد…", "Listening for a command…")
+                    : t("أستمع · الأوامر المتبقية ", "Listening · turns left ") + turns + t(" · ■ للإيقاف", " · ■ to stop"));
             mic.startListening(intent);
             ui.postDelayed(() -> { if (valid(token) && mic != null) stop(); }, 20_000);
         } catch (RuntimeException e) {
@@ -436,8 +535,8 @@ final class LiveScreenGuide {
     }
 
     private final class Voice implements RecognitionListener {
-        final int token;
-        Voice(int token) { this.token = token; }
+        final int token, turns;
+        Voice(int token, int turns) { this.token = token; this.turns = turns; }
         private String first(Bundle data) {
             ArrayList<String> words = data == null ? null : data.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             return words == null || words.isEmpty() ? "" : words.get(0).trim();
@@ -451,7 +550,7 @@ final class LiveScreenGuide {
             String text = first(b);
             endMic();
             if (text.isEmpty()) stop();
-            else submit(text, false);
+            else submit(text, false, turns - 1);
         }
         public void onError(int code) {
             if (!valid(token) || mic == null) return;

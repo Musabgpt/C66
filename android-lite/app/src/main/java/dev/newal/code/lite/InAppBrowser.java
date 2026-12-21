@@ -1162,20 +1162,46 @@ final class InAppBrowser {
         nextPage.setEnabled(web.canGoForward());
     }
 
-    /** Called by the chat's JavaScript bridge thread. DNS validation stays off the UI thread. */
-    static boolean openFromChat(Activity a, String address) {
+    /** Both the chat bridge and Live validate DNS off the UI thread. */
+    boolean acceptsAddress(String address) {
         if (address == null || address.length() > 8192) return false;
         Uri uri = Uri.parse(address);
         if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
                 || uri.getUserInfo() != null) return false;
+        return allowed(uri);
+    }
+
+    static boolean openFromChat(Activity a, String address) {
         InAppBrowser b = get(a);
-        if (!b.allowed(uri)) return false;
+        if (!b.acceptsAddress(address)) return false;
         a.runOnUiThread(() -> {
             if (a.isFinishing() || a.isDestroyed() || b.activity != a) return;
             show(a);
             if (b.web != null && !address.equals(b.web.getUrl())) b.web.loadUrl(address);
         });
         return true;
+    }
+
+    /** UI thread only. A negative value means the browser host is not in front yet. */
+    int openValidatedLivePage(String address) {
+        Activity a = activity;
+        if (a == null || a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus()) return -1;
+        show(a);
+        if (web == null || panel == null) return -1;
+        if (address.equals(web.getUrl()) && problem.isEmpty()) return loads;
+        int next = loads + 1;
+        problem = "";
+        web.loadUrl(address);
+        return next;
+    }
+
+    /** null while waiting, empty on failure, otherwise the host we actually displayed. */
+    String livePageHost(int expected) {
+        if (panel == null || web == null || activity == null || !activity.hasWindowFocus() || !problem.isEmpty()) return "";
+        if (loads < expected || loading || shownAt == 0) return null;
+        String loaded = web.getUrl();
+        String domain = loaded == null ? null : Uri.parse(loaded).getHost();
+        return domain == null ? "" : domain;
     }
 
     /** The user takes over (a sign-in, a check): the same browser, in front of the conversation, until Done. */

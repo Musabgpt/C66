@@ -39,11 +39,12 @@
       select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
       morning: "صباح الخير", evening: "مساء الخير", hello_sub: "ماذا أنجز لك اليوم؟",
       live: "مباشر", live_title: "التحكم المباشر", live_begin: "ابدأ الجلسة",
-      live_intro: "يظهر شريط فوق تطبيقاتك. المس سطر الحالة لنقله إلى أعلى الشاشة أو أسفلها.",
-      live_mark: "اضغط 123 لترقيم الأزرار. اختر «صوت» أو «اكتب» وجرّب «اضغط رقم ٣».",
-      live_point: "جرّب «افتح الحاسبة»، ثم «أين زر الجمع؟». عندما تظهر العلامة اضغط «صوت» مجددًا وقل «اضغط عليه».",
-      live_end: "اضغط ■ لإيقاف الأمر أو × لإنهاء الجلسة. تنتهي الجلسة بقفل الشاشة أو بعد خمس دقائق من الخمول.",
-      live_note: "تُنفَّذ الأوامر على هاتفك. يستمع «صوت» لأمر واحد عبر خدمة التعرّف الصوتي. يبحث «أرشدني» على هاتفك أولًا، وقد يرسل سؤالك وأسماء الأزرار للنموذج الذي اخترته ليشير إلى زر.",
+      live_intro: "المس سطر الحالة لنقل الشريط بين أعلى الشاشة وأسفلها.",
+      live_mark: "اضغط 123 لترقيم الأزرار، ثم جرّب «اضغط رقم ٣».",
+      live_point: "جرّب «افتح الحاسبة» ثم «أين زر الجمع؟» ثم «اضغط عليه».",
+      live_web: "اكتب «افتح موقع example.org» لتصفّحه داخل المحادثة.",
+      live_end: "اضغط ■ للإيقاف أو × للخروج. تنتهي الجلسة بقفل الشاشة أو بعد ٥ دقائق من الخمول.",
+      live_note: "يستخدم «صوت» خدمة التعرّف الصوتي لأمر واحد، أو حتى ٣ أوامر في النافذة نفسها بالضغط المطوّل. يبحث «أرشدني» محليًا أولًا، وقد يرسل سؤالك وأسماء الأزرار إلى نموذجك.",
       live_unavailable: "تعذّر تشغيل الشريط. تأكد من تفعيل خدمة MusabAI في إعدادات تسهيل الاستخدام.",
       setup: "فعّل التحكم بالهاتف ليعمل المساعد داخل تطبيقاتك.", enable: "تفعيل",
       mail: "البريد", mail_sub: "اقرأ الجديد ولخّص المهم", mail_text: "اقرأ بريدي الجديد ولخّص لي المهم وما يحتاج رداً.",
@@ -121,10 +122,11 @@
       morning: "Good morning", evening: "Good evening", hello_sub: "What can I get done for you today?",
       live: "Live", live_title: "Live controls", live_begin: "Start session",
       live_intro: "A control bar appears over your apps. Tap its status to move it between the top and bottom of your screen.",
-      live_mark: "Tap 123 to number the buttons. Choose Voice or Type and try “tap number 3”.",
+      live_mark: "Tap 123 to number buttons and try “tap number 3”. Hold Voice for up to three consecutive commands in the same window.",
       live_point: "Try “open calculator”, then “where is plus?”. When the highlight appears, tap Voice again and say “tap it”.",
+      live_web: "Try “open website example.org” to browse inside the conversation, then choose Talk about this page.",
       live_end: "Tap ■ to stop an action or × to end the session. Locking the screen or five minutes of inactivity ends the session.",
-      live_note: "Commands run on your phone. Voice listens for one command using your speech service. Guide me first checks locally and may send your question and button labels to your chosen model.",
+      live_note: "Voice uses your speech recognition service. A short tap listens once. Guide me first checks locally and may send your question and button labels to your chosen model.",
       live_unavailable: "Could not start Live. Make sure MusabAI is enabled in Accessibility settings.",
       setup: "Turn on phone control so the assistant can work inside your apps.", enable: "Turn on",
       mail: "Email", mail_sub: "Read what is new, summarised", mail_text: "Read my new email and summarise what matters and what needs a reply.",
@@ -1003,7 +1005,7 @@
 
   function openLive() {
     var pane = el("div", "live-intro"), steps = el("ol"), start = el("button", "", t("live_begin"));
-    ["live_mark", "live_point", "live_end"].forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
+    ["live_mark", "live_point", "live_web", "live_end"].forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
     start.type = "button";
     start.onclick = function () {
       try { if (phone.startScreenGuide(S.lang === "ar")) return closeSheet(); } catch (_) {}
