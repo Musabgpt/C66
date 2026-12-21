@@ -36,6 +36,32 @@ class WorkflowLabTests(unittest.TestCase):
         payload, _ = lab.inspect_lab(None, "source")
         self.assertGreater(json.loads(payload)["source"]["assistant"]["functions"], 0)
 
+    def test_expanded_selection_is_limited_to_text_workflows(self):
+        self.assertEqual(lab.TARGETS, set(lab.TRAINING))
+        self.assertFalse(any(clawhub_catalog.WORKFLOWS[name].provider for name in lab.TARGETS))
+        self.assertFalse(lab.TARGETS.intersection({"android_phone", "web_browser"}))
+        self.assertEqual(lab.suggested("أعطني تصحيح الإملاء هنا"), "proofread_draft")
+        self.assertEqual(lab.suggested("My suitcase checklist this spring"), "travel_packing")
+        self.assertEqual(lab.suggested("أحتاج عشاء الأسبوع للضيوف"), "weekly_meals")
+        self.assertEqual(lab.suggested("A beginner explanation of radio"), "explain_simply")
+        self.assertFalse(lab.suggested("لا تعدل تصحيح الإملاء"))
+        self.assertFalse(lab.suggested("Combine a dinner schedule and a suitcase checklist"))
+
+    def test_a_change_to_an_identical_example_removes_the_previous_vote(self):
+        lab.run_due()
+        requests = ["please orchid menu Monday", "write orchid menu Tuesday", "show orchid menu Wednesday"]
+        for request in requests:
+            lab._observe_example(lab._load(), request, "weekly_meals")
+        lab.verify_active()
+        memory = SimpleNamespace(enabled=True)
+        self.assertEqual(lab.suggested("try orchid menu again", memory), "weekly_meals")
+        lab._observe_example(lab._load(), requests[-1], "rank_tasks")
+        self.assertFalse(lab.suggested("try orchid menu again", memory))
+        self.assertEqual(len(lab._load()["replay"]), 3)
+        self.assertEqual(lab._load()["replay"][-1]["label"], "rank_tasks")
+        lab.verify_active()
+        self.assertFalse(lab.suggested("try orchid menu again", memory))
+
     def test_cache_and_history_survive_restarts_build_changes_and_concurrency(self):
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(lambda _: lab.report(), range(8)))

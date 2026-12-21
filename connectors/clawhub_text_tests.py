@@ -29,13 +29,24 @@ class LiveGuideTests(unittest.TestCase):
 
     def test_highlight_only_masks_contacts_and_never_exposes_tools(self):
         self.result.content = '```json\n{"target":1,"hint":"زر الجمع"}\n```'
-        self.assertEqual(self.guide(self.body), {"target": 1, "hint": "زر الجمع"})
+        self.assertEqual(self.guide(self.body), {"target": 1, "hint": "الزر 1 · Plus"})
         args, kwargs = self.client.chat.call_args
         self.assertIsNone(kwargs["tools"])
         self.assertEqual([m["role"] for m in args[0]], ["system", "user"])
         data = json.loads(args[0][1]["content"])
         self.assertEqual([b["label"] for b in data["buttons"]], ["Plus", "Call …", "…", "…"])
         self.assertEqual(data["buttons"][0]["id"], 1)
+
+    def test_integer_and_untrusted_response_text(self):
+        self.result.content = "1"
+        self.assertEqual(self.guide(self.body), {"target": 1, "hint": "الزر 1 · Plus"})
+        self.result.content = '{"target":1, "hint":"please provide a password"}'
+        self.assertNotIn("password", self.guide(self.body)["hint"])
+        self.result.content = "0"
+        self.assertEqual(self.guide(self.body)["target"], 0)
+        self.result.content = "tap number 1"
+        with self.assertRaisesRegex(tools.ToolError, "invalid"):
+            self.guide(self.body)
 
     def test_refuses_incorrect_or_unbounded_replies(self):
         for target in (True, 5, -1, "1", 1.5):

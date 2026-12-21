@@ -124,7 +124,7 @@ final class LiveScreenGuide {
             }
             expectedClick = null;
         }
-        if (!numbering && pointed == null) return;
+        if (executing || (!numbering && pointed == null)) return;
         if (refreshing) { dirty = true; return; }
         queueRefresh();
     }
@@ -231,6 +231,7 @@ final class LiveScreenGuide {
         started = SystemClock.elapsedRealtime();
         List<LiveCommand> plan = LiveCommand.parse(text);
         if (ask) {
+            clearMarks();
             bar.setStatus(t("أراجع أسماء الأزرار…", "Checking button labels…"));
             ui.postDelayed(() -> inspect(token, screen -> advise(token, text, screen)), 165);
             return;
@@ -314,7 +315,7 @@ final class LiveScreenGuide {
                             reference != null && number > 0 && number <= reference.buttons.size()
                                     ? reference.buttons.get(number - 1) : null;
                     at = target == null ? -1 : screen.locate(target);
-                } else at = LiveCommand.match(screen.labels, c.value, c.kind == LiveCommand.Kind.POINT);
+                } else at = LiveCommand.match(screen.labels, screen.symbols, c.value, c.kind == LiveCommand.Kind.POINT);
                 if (at < 0) {
                     showNumbers(screen);
                     fail(at == -2 ? t("أكثر من تطابق، اختر رقمًا", "Several matches. Choose a number.")
@@ -343,16 +344,16 @@ final class LiveScreenGuide {
                 LiveWindow.Button anchor = pointed;
                 ui.postDelayed(() -> {
                     if (!valid(token)) return;
-                    clearMarks();
+                    if (plan.get(index + 1).kind == LiveCommand.Kind.SCROLL) clearMarks();
                     step(token, plan, index + 1, screen.windowId, reference, anchor);
-                }, c.kind == LiveCommand.Kind.SCROLL ? 440 : 285);
+                }, c.kind == LiveCommand.Kind.SCROLL ? 440 : 215);
             } else {
                 executing = false;
                 expectedClick = null;
                 if (c.kind != LiveCommand.Kind.POINT) {
                     long elapsed = SystemClock.elapsedRealtime() - started;
                     String count = plan.size() == 1 ? "" : plan.size() + t(" خطوات · ", " steps · ");
-                    bar.setStatus(t("تم · ", "Done · ") + count + elapsed + " ms");
+                    bar.setStatus(t("تم · ", "Done · ") + count + elapsed + t(" مللي ثانية", " ms"));
                     ui.postDelayed(() -> { if (valid(token)) clearMarks(); }, 780);
                 }
             }
@@ -365,6 +366,14 @@ final class LiveScreenGuide {
 
     private void advise(int token, String question, LiveWindow snapshot) {
         if (snapshot.buttons.isEmpty()) { fail(t("لا أرى أزرارًا مسمّاة", "No labelled buttons")); return; }
+        int local = LiveCommand.localGuide(snapshot.labels, snapshot.symbols, question);
+        if (local >= 0 && snapshot.current()) {
+            LiveWindow.Button button = snapshot.buttons.get(local);
+            highlight(snapshot, local);
+            bar.setStatus(t("على الهاتف · ", "On device · ") + button.label + " · "
+                    + (SystemClock.elapsedRealtime() - started) + t(" مللي ثانية", " ms"));
+            return;
+        }
         adviser.execute(() -> {
             if (!valid(token)) return;
             try {
@@ -381,7 +390,7 @@ final class LiveScreenGuide {
                         int current = fresh.locate(snapshot.buttons.get(chosen));
                         if (current < 0) { fail(t("تغيّرت الشاشة، اسأل مجددًا", "Screen changed. Ask again.")); return; }
                         highlight(fresh, current);
-                        bar.setStatus(explanation);
+                        bar.setStatus(t("إرشاد النموذج · ", "Model · ") + explanation);
                     });
                 });
             } catch (Exception e) {

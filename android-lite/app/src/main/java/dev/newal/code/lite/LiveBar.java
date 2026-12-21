@@ -55,6 +55,7 @@ final class LiveBar {
         status.setOnClickListener(v -> move());
         bar.addView(status, FILL, WRAP);
         LinearLayout row = new LinearLayout(service);
+        row.setBaselineAligned(false);
         bar.addView(row, FILL, WRAP);
         numbers = button(row, "123", guide.t("ترقيم الأزرار", "Number buttons"), 0xff21474e, WHITE,
                 v -> guide.toggleNumbers());
@@ -85,13 +86,14 @@ final class LiveBar {
         });
         editor.addView(entry, FILL, dp(49));
         LinearLayout actions = new LinearLayout(service);
+        actions.setBaselineAligned(false);
         actions.setPadding(0, dp(6), 0, 0);
         editor.addView(actions, FILL, WRAP);
         button(actions, guide.t("نفّذ", "Run"), guide.t("نفّذ الأمر", "Run command"), MINT, INK, v -> submit(false));
         button(actions, guide.t("أرشدني", "Guide me"), guide.t("اسأل عن الأزرار", "Ask about buttons"),
                 0xff424974, WHITE, v -> submit(true));
-        TextView note = label(guide.t("«أرشدني» يرسل سؤالك وأسماء الأزرار للنموذج ليدلّك على زر دون ضغطه.",
-                "Guide me shares your question and button labels with the model to highlight one button."), 0xffd1e2e3, 12);
+        TextView note = label(guide.t("يبحث «أرشدني» على هاتفك أولًا، وقد يرسل سؤالك وأسماء الأزرار للنموذج ليشير إلى زر.",
+                "Guide me checks locally first and may share your question and button labels with your model."), 0xffd1e2e3, 12);
         editor.addView(note, FILL, WRAP);
         int width = Math.min(dp(385), service.getResources().getDisplayMetrics().widthPixels - dp(20));
         position = params(width, WRAP);
@@ -100,6 +102,7 @@ final class LiveBar {
         position.y = dp(8);
         position.setTitle("MusabAI live controls");
         marks = new Marks();
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> marks.invalidate());
     }
 
     private WindowManager.LayoutParams params(int width, int height) {
@@ -156,6 +159,7 @@ final class LiveBar {
         bottom = !bottom;
         position.gravity = (bottom ? Gravity.BOTTOM : Gravity.TOP) | Gravity.CENTER_HORIZONTAL;
         windows.updateViewLayout(bar, position);
+        bar.postOnAnimation(() -> marks.postInvalidateOnAnimation());
     }
 
     boolean editing() { return editor.getVisibility() == View.VISIBLE; }
@@ -238,6 +242,10 @@ final class LiveBar {
             int[] xy = new int[2];
             getLocationOnScreen(xy);
             canvas.translate(-xy[0], -xy[1]);
+            int[] barXY = new int[2];
+            bar.getLocationOnScreen(barXY);
+            Rect strip = new Rect(barXY[0], barXY[1], barXY[0] + bar.getWidth(), barXY[1] + bar.getHeight());
+            strip.inset(-dp(15), -dp(15));
             for (int i = 0; i < boxes.size(); i++) {
                 if (selected >= 0 && i != selected) continue;
                 Rect r = boxes.get(i);
@@ -253,6 +261,7 @@ final class LiveBar {
                     canvas.drawRoundRect(box, dp(16), dp(16), paint);
                 }
                 float x = Math.max(dp(15), r.left + dp(9)), y = Math.max(xy[1] + dp(15), r.top + dp(9));
+                if (strip.contains((int) x, (int) y)) continue;
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.WHITE);
                 canvas.drawCircle(x, y, dp(14), paint);

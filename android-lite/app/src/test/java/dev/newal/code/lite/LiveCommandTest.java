@@ -31,6 +31,28 @@ public class LiveCommandTest {
         assertEquals(-1, LiveCommand.match(labels, "", true));
     }
 
+    @Test public void keypadGlyphsAreBoundToTheButtonThatActuallyDisplaysThem() {
+        List<String> labels = Arrays.asList("الحساب", "الحساب", "۹", "ضرب");
+        List<String> symbols = Arrays.asList("", "=", "9", "×");
+        assertEquals(1, LiveCommand.match(labels, symbols, "equals", false));
+        assertEquals(-1, LiveCommand.match(labels, "equals", false));
+        assertEquals(2, LiveCommand.match(labels, symbols, "٩", false));
+        assertEquals(3, LiveCommand.match(labels, symbols, "times", false));
+        assertEquals(-2, LiveCommand.match(labels, symbols, "الحساب", false));
+        assertEquals(-2, LiveCommand.match(Arrays.asList("equals", "الحساب"), Arrays.asList("", "="), "=", false));
+    }
+
+    @Test public void questionsAreLocalOnlyForUnambiguousControlsOnAnActualKeypad() {
+        List<String> labels = Arrays.asList("۱", "۲", "الحساب", "زائد", "ضرب");
+        List<String> symbols = Arrays.asList("1", "2", "=", "+", "×");
+        assertEquals(4, LiveCommand.localGuide(labels, symbols, "Which button multiplies two numbers?"));
+        assertEquals(3, LiveCommand.localGuide(labels, symbols, "كيف أجمع رقمين هنا؟"));
+        assertEquals(4, LiveCommand.localGuide(labels, symbols, "أي مفتاح للضرب؟"));
+        assertEquals(-1, LiveCommand.localGuide(labels, symbols, "add or multiply?"));
+        assertEquals(-1, LiveCommand.localGuide(labels, symbols, "لا أريد الجمع"));
+        assertEquals(-1, LiveCommand.localGuide(Arrays.asList("Add contact"), Arrays.asList("+"), "add a number"));
+    }
+
     @Test public void dictationIsOpaqueAndMixedSequencesAreRejected() {
         String text = "أهلاً ثم اضغط إرسال";
         List<LiveCommand> type = LiveCommand.parse("اكتب " + text);

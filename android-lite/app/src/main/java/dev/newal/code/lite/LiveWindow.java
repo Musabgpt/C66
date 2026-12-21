@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** Bounded view of the current application, separate from the agent's numbered screen cache. */
@@ -16,19 +17,25 @@ final class LiveWindow {
     private static final int MAX_NODES = 270, MAX_BUTTONS = 48;
     static final class Button {
         final AccessibilityNodeInfo node;
-        final String label, id;
+        final String label, id, symbol;
         final Rect bounds = new Rect();
 
         Button(AccessibilityNodeInfo info, String text) {
             node = info;
             label = text;
+            // Samsung Calculator describes "=" as "الحساب" (also "account" elsewhere).
+            // Bind only literal keypad glyphs to the same node. Never alias an account button globally.
+            CharSequence shown = info.getText();
+            symbol = shown != null && shown.length() == 1 && "+-−×÷=*/0123456789".indexOf(shown.charAt(0)) >= 0
+                    ? shown.toString() : "";
             id = String.valueOf(info.getViewIdResourceName());
             info.getBoundsInScreen(bounds);
         }
 
         boolean same(Button other) {
             return other != null && node.getWindowId() == other.node.getWindowId() && id.equals(other.id)
-                    && label.equals(other.label) && bounds.equals(other.bounds) && node.equals(other.node);
+                    && label.equals(other.label) && symbol.equals(other.symbol)
+                    && bounds.equals(other.bounds) && node.equals(other.node);
         }
     }
 
@@ -36,6 +43,7 @@ final class LiveWindow {
     final String pkg;
     final List<Button> buttons = new ArrayList<>();
     final List<String> labels = new ArrayList<>();
+    final List<String> symbols = new ArrayList<>();
     private final PhoneControlService service;
     private AccessibilityNodeInfo field, scroll;
     private int visited;
@@ -46,6 +54,11 @@ final class LiveWindow {
         pkg = String.valueOf(root.getPackageName());
         windowId = root.getWindowId();
         walk(root, 0);
+        buttons.sort(Comparator.comparingInt((Button b) -> b.bounds.top).thenComparingInt(b -> b.bounds.left));
+        for (Button button : buttons) {
+            labels.add(button.label);
+            symbols.add(button.symbol);
+        }
     }
 
     static boolean unlocked(PhoneControlService s) {
@@ -115,7 +128,6 @@ final class LiveWindow {
                     Button b = new Button(n, label);
                     if (!b.bounds.isEmpty()) {
                         buttons.add(b);
-                        labels.add(label);
                     }
                 }
             }

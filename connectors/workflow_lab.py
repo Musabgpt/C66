@@ -17,7 +17,8 @@ import time
 from . import clawhub_catalog as catalog, settings, skill_maintenance, tools
 from .workflow_examples import DEVELOPMENT, HOLDOUT, TRAINING
 
-TARGETS = frozenset(("meeting_minutes", "cornell_notes", "rank_tasks", "weekly_review"))
+TARGETS = frozenset(("meeting_minutes", "cornell_notes", "rank_tasks", "weekly_review",
+                     "travel_packing", "weekly_meals", "proofread_draft", "explain_simply"))
 WIDTHS = (3, 2)
 INTERVAL = 24 * 3600
 HISTORY = 12
@@ -208,6 +209,10 @@ def _learn_from_replay(data):
             for token, count in counts[label].most_common(8):
                 if count >= 2 and all(token not in counts[other] for other in TARGETS if other != label):
                     weights[token] = label
+        # Stay within the persistent model limit even when several tasks have many matching phrases.
+        if len(weights) > 32:
+            ranked = sorted(weights, key=lambda k: (-counts[weights[k]][k], k))
+            weights = {key: weights[key] for key in ranked[:32]}
         model = {"width": width, "weights": weights}
         predictions = [_predict(row, model) for row in fit]
         if weights and all(not guess or guess == row["label"] for guess, row in zip(predictions, fit)):
@@ -237,14 +242,18 @@ def _observe_example(data, request, label):
     if not features:
         return
     rows = data.get("replay", [])
-    if any(row["example"] == features["example"] for row in rows):
-        return
+    repeated = next((row for row in rows if row["example"] == features["example"]), None)
+    if repeated is not None:
+        if repeated["label"] == label:
+            return
+        # A correction to the exact same request also invalidates the old prediction.
+        rows = [row for row in rows if row["example"] != features["example"]]
     # A conflicting independent choice stops matching immediately, pending a fresh experiment.
     model = data.get("personal", {})
     previous = _predict(features, model)
-    if previous == label:
+    if previous == label and repeated is None:
         return
-    if previous:
+    if previous or repeated is not None:
         model = {}
     rows = rows[-31:] + [dict(features, label=label)]
     _save(dict(data, salt=salt, replay=rows, personal=model))

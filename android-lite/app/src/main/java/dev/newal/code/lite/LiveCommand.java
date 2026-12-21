@@ -22,6 +22,12 @@ final class LiveCommand {
             "^(?:وين|اين|دلني علي|اشرح لي مكان|حدد|وريني|ارني|show me|find|highlight|where is|point to) (?:زر |the |button )?(.+)$");
     private static final Pattern TAP = Pattern.compile("^(?:اضغط|انقر|اكبس|المس|tap|click|press) (?:علي |زر |the |button )?(.+)$");
     private static final Pattern OPEN = Pattern.compile("^(?:افتح|شغل|open|launch) (?:تطبيق |برنامج |app )?(.+)$");
+    private static final Pattern END_PUNCTUATION = Pattern.compile("[.،,!?؟]+$");
+    private static final Pattern OPERATOR = Pattern.compile("ال(?:جمع|زائد|ضرب|طرح|ناقص|قسمه|مساواه|يساوي)");
+    private static final Pattern MATH_WORDS = Pattern.compile(
+            "(?<![\\p{L}])(?:multiply|multiplies|multiplication|times|divide|divides|division|subtract|subtracts|minus|"
+                    + "plus|add|adds|addition|sum|equals|equal|(?:ال|لل)?(?:ضرب|جمع|طرح|قسمه|زائد|ناقص|يساوي)|"
+                    + "اضرب|اجمع|اطرح|اقسم)(?![\\p{L}])");
     private static final Pattern REVIEW = Pattern.compile(
             "(?:^|[^\\p{L}])(?:send|submit|publish|post|share|delete|erase|remove|uninstall|buy|order|checkout|pay|transfer|"
                     + "subscribe|purchase|confirm|accept|agree|allow|authorize|grant|install|call|dial|sign in|log in|"
@@ -29,7 +35,7 @@ final class LiveCommand {
                     + "تاكيد|اكد|تثبيت|السماح|سماح|موافق|اوافق|اتصل|اتصال|اشتراك|تسجيل الدخول)(?:$|[^\\p{L}])");
 
     static String fold(String s) {
-        String text = TextFold.fold(s).replaceAll("[.،,!?؟]+$", "").trim();
+        String text = END_PUNCTUATION.matcher(TextFold.fold(s)).replaceAll("").trim();
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -94,7 +100,7 @@ final class LiveCommand {
 
     static String key(String label) {
         String f = fold(label);
-        if (f.matches("ال(?:جمع|ضرب|طرح|قسمه|مساواه)")) f = f.substring(2);
+        if (OPERATOR.matcher(f).matches()) f = f.substring(2);
         switch (f) {
             case "plus": case "جمع": case "زائد": return "+";
             case "minus": case "ناقص": case "طرح": case "−": return "-";
@@ -105,14 +111,47 @@ final class LiveCommand {
         }
     }
 
+    /** For a question only. This lookup can point, never dispatch an action. */
+    static int localGuide(List<String> labels, List<String> symbols, String question) {
+        String query = fold(question);
+        if (query.matches(".*(?:^| )(?:not|never|except|لا|ليس|بدون|غير)(?: |$).*")) return -1;
+        Matcher point = POINT.matcher(query);
+        if (point.matches()) {
+            int direct = match(labels, symbols, point.group(1), true);
+            if (direct >= 0) return direct;
+        }
+        // Understand an operator only on a screen which actually has a numeric keypad.
+        if (!symbols.contains("1") || !symbols.contains("2") || !symbols.contains("=")) return -1;
+        Matcher words = MATH_WORDS.matcher(query);
+        String operation = "";
+        while (words.find()) {
+            String word = words.group();
+            if (word.startsWith("لل")) word = word.substring(2);
+            switch (word) {
+                case "اجمع": case "add": case "adds": case "addition": case "sum": word = "+"; break;
+                case "اطرح": case "subtract": case "subtracts": word = "-"; break;
+                case "اضرب": case "multiplies": case "multiplication": word = "×"; break;
+                case "اقسم": case "divides": case "division": word = "÷"; break;
+            }
+            String next = key(word);
+            if (!operation.isEmpty() && !operation.equals(next)) return -1;
+            operation = next;
+        }
+        return operation.isEmpty() ? -1 : match(labels, symbols, operation, false);
+    }
+
     /** Tapping is exact. In guide mode a unique partial label may also be highlighted. */
     static int match(List<String> labels, String query, boolean guide) {
+        return match(labels, null, query, guide);
+    }
+
+    static int match(List<String> labels, List<String> symbols, String query, boolean guide) {
         String wanted = key(query);
         if (wanted.isEmpty()) return -1;
         int best = -1, partial = -1;
         for (int i = 0; i < labels.size(); i++) {
             String candidate = key(labels.get(i));
-            if (candidate.equals(wanted)) {
+            if (candidate.equals(wanted) || (symbols != null && wanted.equals(key(symbols.get(i))))) {
                 if (best >= 0) return -2;
                 best = i;
             } else if (guide && wanted.length() >= 2 && candidate.contains(wanted)) {
