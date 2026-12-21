@@ -7,7 +7,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
                 "autonomy.py", "autonomy_tests.py", "connectors.py", "documents.py", "evolution.py", "memory_api.py", "memory_tests.py", "document_tests.py", "evolution_tests.py", "addon_tests.py", "assistant.py", "assistant_tests.py", "ui/index.html", "ui/assistant.js", "ui/assistant.css", "ui/markdown.js"]
     required.extend(("workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py",
                      "assistant_charts.py", "local_requests.py", "assistant_charts_tests.py", "ui/assistant_charts.js",
-                     "ui/noto-sans-arabic.woff2", "licenses/NotoSansArabic-OFL.txt", "skill_maintenance.py"))
+                     "ui/noto-sans-arabic.woff2", "licenses/NotoSansArabic-OFL.txt", "skill_maintenance.py",
+                     "clawhub_text.py", "clawhub_text_tests.py"))
     for path in required:
         assert "newal_code/" + path in archive.namelist(), "Missing packaged feature: " + path
     assert "pypdf/__init__.py" in archive.namelist(), "PDF reader missing from packaged engine"

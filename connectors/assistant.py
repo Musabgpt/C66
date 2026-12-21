@@ -427,6 +427,18 @@ def route(handler, method, path, body=None):
             handler._json(update(body))
         elif method == "GET" and path == "/api/assistant/development":
             handler._json(workflow_lab.report())
+        elif method == "POST" and path == "/api/assistant/catalog":
+            from . import clawhub_browse, clawhub_catalog, clawhub_text, settings
+            if not settings.user().get("web", True):
+                raise tools.ToolError("Web access is disabled")
+            query = (body or {}).get("query", "")
+            if query:
+                raw, _ = clawhub_catalog.search(None, query, "combined")
+            else:
+                raw, _ = clawhub_browse.browse(None, (body or {}).get("page", ""))
+            response = json.loads(raw)
+            response["writing"] = [source for source in response.get("catalog_ids", []) if clawhub_text.eligible(source)]
+            handler._json(response)
         elif method == "GET" and path == "/api/assistant/skills":
             from . import clawhub_catalog
             store = _store()

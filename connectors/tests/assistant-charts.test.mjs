@@ -75,3 +75,47 @@ test('history restores a chart only for a successful data_chart receipt; compose
   assert.equal(sent[0].text, 'Line chart: Balance\nItem\tCost\tCount\nA\t-1\t2\nB\t4\t');
   assert.equal(d.querySelector('#send').getAttribute('aria-label'), 'Stop');
 });
+
+test('browsing skills keeps the owner, isolates guide output, preserves drafts and skips warm-up', async t => {
+  const w = page(t), d = w.document, requests = [];
+  let events;
+  w.EventSource = class { constructor() { events = this; } };
+  w.fetch = async (path, opt) => {
+    const body = opt.body && JSON.parse(opt.body);
+    requests.push({path, body});
+    let reply = {};
+    if (path === '/api/state') reply = {settings: {lang: 'en'}};
+    if (path === '/api/assistant/skills') reply = {enabled: true, skills: [], installed: []};
+    if (path === '/api/assistant/catalog') {
+      reply = body.query ? {catalog_ids: ['author/flashcards'], writing: ['author/flashcards']}
+        : {catalog_ids: ['author/other'], next_page: 'abc'};
+    }
+    if (path === '/api/sessions') reply = {id: 'guide-test'};
+    return {ok: true, json: async () => reply};
+  };
+  w.eval(source('assistant.js'));
+  await tick();
+  d.querySelector('#thread').scrollTop = 75;
+  d.querySelector('#new-chat').click();
+  assert.equal(d.querySelector('#thread').scrollTop, 0);
+  d.querySelector('#input').value = 'unsent draft';
+  d.querySelector('.task-library').click();
+  await tick();
+  Array.from(d.querySelectorAll('#sheet-body button')).find(b => b.textContent === 'Search ClawHub').click();
+  await tick();
+  assert.equal(d.querySelector('.catalog-actions .btn'), null);
+  d.querySelector('.catalog-search input').value = 'flashcards';
+  d.querySelector('.catalog-search button').click();
+  await tick();
+  d.querySelector('.catalog-actions .btn').click();
+  d.querySelector('.chart-form textarea').value = 'Test passage';
+  d.querySelector('.chart-form button').click();
+  await tick();
+  assert.equal(requests.find(c => c.path === '/api/sessions').body.warm, false);
+  assert.equal(requests.find(c => c.path.endsWith('/send')).body.text, 'ClawHub guide: author/flashcards\nTest passage');
+  assert.equal(d.querySelector('#input').value, 'unsent draft');
+  events.onmessage({data: JSON.stringify({session: 'guide-test', type: 'tool_end', name: 'clawhub_text',
+    ok: true, meta: {draft: '<a href="https://example.org/">untrusted</a>'}})});
+  assert.equal(d.querySelector('.guide-draft').childElementCount, 0);
+  assert.match(d.querySelector('.guide-draft').textContent, /untrusted/);
+});

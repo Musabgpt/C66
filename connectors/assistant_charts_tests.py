@@ -45,11 +45,13 @@ class ChartTests(unittest.TestCase):
                 "NEWAL_PACKAGED_ENGINE": root}), patch.object(settings, "HOME", root), \
                 patch.object(settings, "SESSIONS", str(Path(root) / "sessions")), patch.object(assistant, "after_turn"):
             events = []
-            client = models.Client({"provider": "openai", "id": "local-route-test"}, object(), "unused")
-            runner = agent.Agent(session.Session(root, mode="full-auto"), emit=events.append, client=client,
+            runner = agent.Agent(session.Session(root, mode="full-auto"), emit=events.append, client=None,
                                  agent_def={"tools": ["data_chart", "text_skill"]})
             self.addCleanup(runner.memory.close)
-            with patch.object(runner, "_call", side_effect=AssertionError("requested a model for a local command")):
+            self.assertIsNone(runner.client)
+            with patch.object(runner, "_call", side_effect=AssertionError("unexpected model request")), \
+                    patch.object(runner, "connect", side_effect=AssertionError("unexpected model startup")), \
+                    patch.object(runner, "schemas", side_effect=AssertionError("unexpected account discovery")):
                 result = runner.run("رسم خطي: مبيعات\nالشهر,صافي\nآذار,-٤\nنيسان,٦")
                 self.assertIn("2", result)
                 completed = next(e for e in events if e.get("type") == "tool_end")

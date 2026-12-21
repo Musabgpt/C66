@@ -15,7 +15,10 @@
       address: "الصق رابطًا لتصفّحه مع المساعد", visit: "فتح الصفحة", browse_skills: "البحث في ClawHub",
       request_skill: "استخدم مهارة {name} لمساعدتي في ", run_skill: "شغّل مهارة", skill_input: "أدخل النص الذي تريد تحويله",
       skill_use: "استخدام", local_skills: "مهارات ClawHub المدمجة", skill_new: "علّمني مهارة نصية جديدة",
-      teach_prompt: "أنشئ مهارة نصية اسمها ", skill_catalog: "ابحث في سجل ClawHub عن مهارات لمهمة ",
+      teach_prompt: "أنشئ مهارة نصية اسمها ", catalog_query: "موضوع أو اسم مهارة", catalog_go: "بحث",
+      catalog_more: "عرض المزيد", catalog_empty: "لم تظهر نتائج لهذا البحث.", catalog_detail: "عرض الصفحة",
+      catalog_apply: "جرّب الدليل", guide: "دليل ClawHub", d_guide: "الكتابة بدليل من ClawHub",
+      guide_task: "اكتب طلبك والنص الذي تريد العمل عليه", guide_run: "إعداد النص", guide_note: "يتحقق المساعد من نسخة الدليل ثم يستخدمه للكتابة دون أدوات أو سجل المحادثة.",
       dev_background: "آخر فحص في الخلفية", dev_checked: "فحص {n} من المهارات النصية واستعاد {r}",
       dev_broken: "مهارات تحتاج إصلاحًا", dev_private: "أمثلة التعلّم من الاستخدام", dev_trained: "أنماط تعلّمها من استخدامك",
       dev_library_error: "تعذّرت قراءة مكتبة المهارات", dev_pending: "بانتظار أول فحص من Android",
@@ -85,7 +88,10 @@
       address: "Paste a link to browse together", visit: "Open page", browse_skills: "Search ClawHub",
       request_skill: "Use the {name} skill to help me with ", run_skill: "Run skill", skill_input: "Enter the text to transform",
       skill_use: "Use", local_skills: "Built-in ClawHub skills", skill_new: "Teach a new text skill",
-      teach_prompt: "Create a reusable text skill named ", skill_catalog: "Search ClawHub for skills that help me ",
+      teach_prompt: "Create a reusable text skill named ", catalog_query: "Topic or skill name", catalog_go: "Search",
+      catalog_more: "Show more", catalog_empty: "No results for this search.", catalog_detail: "View page",
+      catalog_apply: "Try guide", guide: "ClawHub guide", d_guide: "Writing with a ClawHub guide",
+      guide_task: "Enter your request and source text", guide_run: "Draft text", guide_note: "The assistant checks the guide version and drafts without tools or conversation history.",
       dev_background: "Last background check", dev_checked: "Checked {n} text skills and restored {r}",
       dev_broken: "Skills needing repair", dev_private: "Learning examples from use", dev_trained: "Patterns learned from your requests",
       dev_library_error: "Could not read the skill library", dev_pending: "Waiting for Android’s first check",
@@ -247,7 +253,7 @@
       return t(steps[op] || "d_read");
     }
     var plain = {
-      self_development: "d_development", text_skill: "d_text_skill", data_chart: "d_chart",
+      self_development: "d_development", text_skill: "d_text_skill", data_chart: "d_chart", clawhub_text: "d_guide",
       calculator_app: "d_calculator", clawhub_search: "d_catalog", clawhub_browse: "d_catalog", clawhub_workflow: "d_workflow",
       file_create: "d_file", file_read: "d_file_read", file_list: "d_files", gmail_reply: "d_send_mail",
       phone_sequence: "d_steps", phone_routine: "d_routine", phone_agent: "d_agent", screen_look: "d_look",
@@ -634,6 +640,11 @@
           var figure = window.MusabCharts.figure(ev.meta.chart, S.lang);
           if (figure) L.box.appendChild(figure);
         }
+        if (ev.name === "clawhub_text" && ev.ok && !ev.denied && ev.meta && typeof ev.meta.draft === "string") {
+          var draft = el("div", "ai literal guide-draft", ev.meta.draft);
+          draft.dir = "auto";
+          L.box.appendChild(draft);
+        }
         if (ev.name === "clawhub_workflow" && ev.ok && ev.meta && ev.meta.link_required &&
             ["gmail", "calendar", "drive", "github"].indexOf(ev.meta.provider) >= 0) {
           var accountButton = el("button", "btn small", t("connect") + " · " + t(ev.meta.provider));
@@ -774,6 +785,7 @@
     S.sid = "";
     store("ma.session", "");
     clearThread();
+    $("#thread").scrollTop = 0;
   }
   function openSession(id) {
     return api("/api/sessions/" + encodeURIComponent(id)).then(function (d) {
@@ -785,14 +797,15 @@
       if (d.busy) { setBusy(true); setDoing(t("thinking")); }
       else if (S.live && S.live.doing) setDoing("");
       showHome();
-      scrollDown(true);
+      if ($("#home").hidden) scrollDown(true);
+      else $("#thread").scrollTop = 0;
     }).catch(function () { newChat(); });
   }
   var creating = null;
-  function ensureSession() {
+  function ensureSession(local) {
     if (S.sid) return Promise.resolve(S.sid);
     if (!creating) {
-      creating = api("/api/sessions", { root: (S.state && S.state.home) || "", mode: "full-auto" }).then(function (d) {
+      creating = api("/api/sessions", { root: (S.state && S.state.home) || "", mode: "full-auto", warm: !local }).then(function (d) {
         S.sid = d.id;
         store("ma.session", d.id);
         creating = null;
@@ -804,7 +817,7 @@
 
   function send(text, voiceId, fromSheet) {
     text = String(text || "").trimStart();
-    var literal = /^(?:bar chart|line chart|رسم أعمدة|رسم خطي|run skill|شغّل مهارة|شغل مهارة|طبّق مهارتي|طبق مهارتي)\s*[:：]/i.test(text);
+    var literal = /^(?:bar chart|line chart|رسم أعمدة|رسم خطي|run skill|شغّل مهارة|شغل مهارة|طبّق مهارتي|طبق مهارتي|دليل ClawHub|ClawHub guide)\s*[:：]/i.test(text);
     if (!literal) text = text.trimEnd();
     if (S.busy) return;
     var files = voiceId || fromSheet ? [] : S.files.slice();
@@ -853,7 +866,7 @@
     setBusy(true);
     setDoing(t("thinking"));
     scrollDown(true);
-    ensureSession().then(function (sid) {
+    ensureSession(literal && !files.length).then(function (sid) {
       return api("/api/sessions/" + encodeURIComponent(sid) + "/send", { text: text, lang: S.lang });
     }).catch(function (e) {
       if (voiceId && phone.browserVoiceAnswer) phone.browserVoiceAnswer(voiceId, "");
@@ -964,6 +977,78 @@
   }
   function closeSheet() { $("#sheet").hidden = true; renderHome(); }
 
+  function textTask(name, guide) {
+    var form = el("form", "chart-form"), input = el("textarea");
+    input.dir = "auto"; input.rows = 8; input.maxLength = guide ? 6000 : 12000; input.required = true;
+    input.placeholder = t(guide ? "guide_task" : "skill_input");
+    input.setAttribute("aria-label", input.placeholder);
+    if (guide) form.appendChild(el("small", "", t("guide_note")));
+    form.append(input, el("button", "btn go", t(guide ? "guide_run" : "run_skill")));
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      closeSheet();
+      send(t(guide ? "guide" : "run_skill") + ": " + name + "\n" + input.value, null, true);
+    };
+    openSheet(name).appendChild(form);
+  }
+
+  function openCatalog(draft) {
+    var pane = el("div"), form = el("form", "catalog-search"), query = el("input");
+    query.dir = "auto"; query.type = "search"; query.maxLength = 96;
+    query.placeholder = t("catalog_query"); query.setAttribute("aria-label", query.placeholder);
+    form.append(query, el("button", "btn go", t("catalog_go")));
+    var results = el("div", "card"), status = el("p", "about"), more = el("button", "btn wide", t("catalog_more"));
+    status.setAttribute("role", "status"); more.hidden = true;
+    pane.append(form, results, status, more);
+    openSheet(t("browse_skills")).appendChild(pane);
+    var sequence = 0, seen = new Set(), next = "";
+    function load(page) {
+      var id = ++sequence;
+      more.hidden = true;
+      status.textContent = t("d_catalog") + "…";
+      if (!page) { results.replaceChildren(); seen.clear(); }
+      api("/api/assistant/catalog", page ? {page: page} : {query: query.value.trim()}).then(function (data) {
+        if (id !== sequence || !pane.isConnected) return;
+        var installed = new Map((data.installed || []).map(item => [item.source, item]));
+        var writing = new Set(data.writing || []);
+        Array.from(installed.keys()).concat(data.catalog_ids || []).forEach(function (source) {
+          if (seen.has(source) || !/^[\w-]+\/[\w-]+$/.test(source)) return;
+          seen.add(source);
+          var local = installed.get(source);
+          var label = local ? WORDS[S.lang].catalog_labels[local.name] : "";
+          var entry = row(label || source.split("/")[1], source);
+          var buttons = el("div", "catalog-actions");
+          if (local || writing.has(source)) {
+            var use = el("button", "btn small", t(local ? "skill_use" : "catalog_apply"));
+            use.onclick = function () {
+              if (local) draft(t("request_skill", {name: source}));
+              else textTask(source, true);
+            };
+            buttons.appendChild(use);
+          }
+          var view = el("button", "catalog-detail", t("catalog_detail"));
+          view.onclick = function () {
+            var url = "https://clawhub.ai/" + source;
+            if (phone && phone.openBrowserPage) openBrowserPage(url);
+            else window.open(url, "_blank", "noopener");
+          };
+          buttons.appendChild(view); entry.appendChild(buttons); results.appendChild(entry);
+        });
+        next = data.next_page || "";
+        more.hidden = !next;
+        if (data.public_status === "unavailable") status.textContent = t("unavailable") + " · ClawHub";
+        else status.textContent = seen.size || next ? "" : t("catalog_empty");
+      }).catch(function (error) {
+        if (id !== sequence) return;
+        status.textContent = error.message;
+        more.hidden = !page;
+      });
+    }
+    more.onclick = function () { load(next); };
+    form.onsubmit = function (e) { e.preventDefault(); query.blur(); load(""); };
+    load("");
+  }
+
   function openLibrary() {
     var body = openSheet(t("library"));
     var pane = el("div");
@@ -992,17 +1077,7 @@
         b.type = "button";
         b.onclick = function () {
           if (!personal) return draft(t("request_skill", {name: item.source}));
-          var form = el("form", "chart-form"), input = el("textarea");
-          input.dir = "auto"; input.rows = 8; input.maxLength = 12000; input.required = true;
-          input.placeholder = t("skill_input");
-          input.setAttribute("aria-label", t("skill_input"));
-          form.append(input, el("button", "btn go", t("run_skill")));
-          form.onsubmit = function (e) {
-            e.preventDefault();
-            closeSheet();
-            send(t("run_skill") + ": " + item.name + "\n" + input.value, null, true);
-          };
-          openSheet(item.name).appendChild(form);
+          textTask(item.name, false);
         };
         r.appendChild(b);
         card.appendChild(r);
@@ -1010,7 +1085,7 @@
       pane.appendChild(card);
     }
     action("development", openDevelopment);
-    action("browse_skills", function () { draft(t("skill_catalog")); });
+    action("browse_skills", function () { openCatalog(draft); });
     api("/api/assistant/skills").then(function (data) {
       if (data.enabled) action("skill_new", function () { draft(t("teach_prompt")); });
       list("saved_skills", data.skills || [], true);
@@ -1454,6 +1529,12 @@
     wire();
     renderHome();
     paintBars();
+    // Android can rebind accessibility a few seconds after a package update.
+    if (!$("#setup").hidden) {
+      [2500, 9000].forEach(function (delay) {
+        setTimeout(function () { if (!$("#setup").hidden) renderSetup(); }, delay);
+      });
+    }
     api("/api/state").then(function (state) {
       S.state = state;
       var before = S.lang;

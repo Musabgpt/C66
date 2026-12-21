@@ -15,6 +15,7 @@ from .clawhub_browse_tests import ClawHubBrowseTests  # noqa: F401 - CI suite
 from .workflow_lab_tests import WorkflowLabTests  # noqa: F401 - CI suite
 from .text_skills_tests import TextSkillTests  # noqa: F401 - CI suite
 from .assistant_charts_tests import ChartTests  # noqa: F401 - CI suite
+from .clawhub_text_tests import PublicGuideTests  # noqa: F401 - CI suite
 
 UI = Path(__file__).with_name("ui")
 

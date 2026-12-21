@@ -31,7 +31,7 @@ ASSISTANT = (
     "phone", "screen_look", "phone_routine", "phone_sequence", "phone_agent",
     "browser", "browser_agent",
     "web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse", "clawhub_workflow", "calculator_app",
-    "my_info", "learn", "self_development", "text_skill", "data_chart",
+    "my_info", "learn", "self_development", "text_skill", "data_chart", "clawhub_text",
     "file_create", "file_read", "file_list",
     "scheduled_task_create", "scheduled_task_list", "scheduled_task_pause",
     "scheduled_task_resume", "scheduled_task_delete",
@@ -138,15 +138,19 @@ def apply_local_requests(package):
         "agent.py": [
             ('                names = [n for n in names if n in tools.SMALL_SET]',
              '                from . import lean\n'
-             '                local_tools = ("data_chart", "text_skill") if lean.assistant() else ()\n'
+             '                local_tools = ("data_chart", "text_skill", "clawhub_text") if lean.assistant() else ()\n'
              '                names = [n for n in names if n in tools.SMALL_SET or n in local_tools]'),
-            ('        content, prefetch = self._user_content(text, extra_context)',
+            ('        started = time.time()\n        client = self.connect()\n        with s.lock:',
+             '        started = time.time()\n'
              '        from . import local_requests\n'
-             '        direct = None if images or self.depth or s.goal or not self.persist or any(hook_cfg.values()) else local_requests.on_phone(text)\n'
-             '        if direct:\n'
-             '            self.schemas()\n'
-             '            if direct[0] not in s.tool_names:\n'
-             '                direct = None\n'
+             '        direct = local_requests.prepare(self, text, images)\n'
+             '        client = None if direct else self.connect()\n'
+             '        with s.lock:'),
+            ('"turn": s.turn, "text": text, "model": client.id, "mode": s.mode',
+             '"turn": s.turn, "text": text, "model": direct[0] if direct else client.id, "mode": s.mode'),
+            ('        max_steps = alive.step_budget(cfg, self.agent_def, client.on_device)',
+             '        max_steps = alive.step_budget(cfg, self.agent_def, True if direct else client.on_device)'),
+            ('        content, prefetch = self._user_content(text, extra_context)',
              '        if direct:\n'
              '            first = not any(m.get("role") == "user" for m in s.messages)\n'
              '            parts = ([self._context_block()] if first else []) + extra_context + [text]\n'
@@ -158,7 +162,10 @@ def apply_local_requests(package):
              '                    answer, error = local_requests.execute(self, ctx, direct)\n'
              '                    acted = True\n'
              '                    break\n'
-             '                self._maybe_compact()\n                comp = self._call()')],
+             '                self._maybe_compact()\n                comp = self._call()'),
+            ('            assistant.after_turn(self, error)',
+             '            if not direct:\n'
+             '                assistant.after_turn(self, error)')],
     }
     for name, edits in changes.items():
         path = package / name
@@ -179,13 +186,14 @@ def apply(src, package, replace):
     # 1) The prompt, whole, in its own file: the app's engine reads it, the developer profile stays for the rest.
     for name in ("clawhub_catalog.py", "clawhub_browse.py", "calculator_app.py", "clawhub_browse_tests.py", "calculator_app_tests.py",
                  "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py",
-                 "assistant_charts.py", "local_requests.py", "assistant_charts_tests.py", "skill_maintenance.py"):
+                 "assistant_charts.py", "local_requests.py", "assistant_charts_tests.py", "skill_maintenance.py",
+                 "clawhub_text.py", "clawhub_text_tests.py"):
         shutil.copyfile(src / name, package / name)
     replace(package / "tools.py", "from . import weather as _weather",
-            "from . import calculator_app, clawhub_browse, clawhub_catalog  # noqa: F401 - register tools\n"
+            "from . import calculator_app, clawhub_browse, clawhub_catalog, clawhub_text  # noqa: F401 - register tools\n"
             "from . import weather as _weather")
     replace(package / "tools.py", 'names += ["web_search", "web_fetch", "weather"]',
-            'names += ["web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse"]')
+            'names += ["web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse", "clawhub_text"]')
     replace(package / "tools.py", '    names.append("code_check")\n',
             '    names.extend(["code_check", "clawhub_workflow"])\n')
     shutil.copyfile(src / "assistant_prompt.md", package / "agent_prompt_assistant.md")

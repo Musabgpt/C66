@@ -11,6 +11,7 @@ _CHART = re.compile(r"(bar chart|line chart|رسم أعمدة|رسم خطي)\s*[
 _SKILL = re.compile(r"(run skill|شغّل مهارة|شغل مهارة|طبّق مهارتي|طبق مهارتي)\s*[:：]\s*(.+)",
                     re.IGNORECASE)
 _FILES = "\n\nFiles attached to this message (open them with file_read):\n"
+_GUIDE = re.compile(r"(ClawHub guide|دليل ClawHub)\s*[:：]\s*([A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-]{1,100})", re.I)
 
 
 def parse(text):
@@ -19,6 +20,9 @@ def parse(text):
     header, newline, body = text.lstrip().partition("\n")
     if not newline:
         return None
+    guide = _GUIDE.fullmatch(header.strip())
+    if guide:
+        return "clawhub_text", {"skill_id": guide[2], "task": body}, guide[1].startswith("دليل")
     chart = _CHART.fullmatch(header.strip())
     if chart:
         kind = "line" if chart[1].lower() in ("line chart", "رسم خطي") else "bar"
@@ -44,6 +48,25 @@ def on_phone(text):
     return command if lean.assistant() else None
 
 
+def prepare(agent, text, images):
+    """Resolve only the allowed built-in. Connector discovery and provider startup are unrelated to a local turn."""
+    session = agent.session
+    if images or agent.depth or session.goal or not agent.persist:
+        return None
+    hooks = agent.cfg.get("hooks") or {}
+    if not isinstance(hooks, dict) or any(hooks.values()):
+        return None
+    command = on_phone(text)
+    if command is None:
+        return None
+    name = command[0]
+    if name not in agent.tool_names():
+        return None
+    if name not in session.tool_names:
+        session.tool_names.append(name)
+    return command
+
+
 def execute(agent, ctx, command):
     name, args, ar = command
     session = agent.session
@@ -59,7 +82,7 @@ def execute(agent, ctx, command):
     receipt = next((e for e in reversed(session.events) if e.get("id") == cid and e.get("type") == "tool_end"), {})
     result = session.messages[-1]["content"]
     if not receipt.get("ok") or receipt.get("denied"):
-        answer = str(result) or ("تعذّر إكمال الطلب." if ar else "The request could not be completed.")
+        answer = str(result).removeprefix("error: ") or ("تعذّر إكمال الطلب." if ar else "The request could not be completed.")
         session.add({"role": "assistant", "content": answer})
         agent.emit({"type": "error", "message": answer})
         return answer, "local_tool_failed"
@@ -67,6 +90,8 @@ def execute(agent, ctx, command):
         chart = receipt["meta"]["chart"]
         rows, series = len(chart["labels"]), len(chart["series"])
         answer = f"عدد الفئات {rows}، وعدد سلاسل البيانات {series}." if ar else f"{rows} categories, {series} data series."
+    elif name == "clawhub_text":
+        answer = ("استخدمت دليل " if ar else "Used guide ") + args["skill_id"] + " · " + receipt["meta"]["version"]
     else:
         answer = result if result else ("الناتج نص فارغ." if ar else "The result is an empty string.")
     session.add({"role": "assistant", "content": answer})
