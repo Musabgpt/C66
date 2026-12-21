@@ -383,12 +383,12 @@ class AssistantLearningTests(_Saved):
         source = Path(engine.__file__).read_text(encoding="utf-8")
         self.assertIn("language = assistant.language_note(text)", source)
 
-    def test_the_engine_reads_lessons_back_and_reviews_at_the_end_of_a_turn(self):
+    def test_the_engine_reads_lessons_back_and_reviews_at_the_end_of_a_model_turn(self):
         from . import agent as engine
         source = Path(engine.__file__).read_text(encoding="utf-8")
         self.assertIn("learned = assistant.lessons_note(self.memory, text)", source)
         self.assertIn("            phone_fast.learn(self, error)\n            from . import assistant\n"
-                      "            assistant.after_turn(self, error)\n", source)
+                      "            if not direct:\n                assistant.after_turn(self, error)\n", source)
         self.assertIn("learn", lean.ASSISTANT)
         with as_the_app():
             prompt = agent_policy.lean_profile()

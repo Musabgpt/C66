@@ -43,7 +43,7 @@ class ChartTests(unittest.TestCase):
     def test_real_dispatch_replays_exact_chart_and_respects_permission_denial(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1",
                 "NEWAL_PACKAGED_ENGINE": root}), patch.object(settings, "HOME", root), \
-                patch.object(settings, "SESSIONS", str(Path(root) / "sessions")), patch.object(assistant, "after_turn"):
+                patch.object(settings, "SESSIONS", str(Path(root) / "sessions")), patch.object(assistant, "after_turn") as review:
             events = []
             runner = agent.Agent(session.Session(root, mode="full-auto"), emit=events.append, client=None,
                                  agent_def={"tools": ["data_chart", "text_skill"]})
@@ -61,12 +61,14 @@ class ChartTests(unittest.TestCase):
                 records = [json.loads(line) for line in Path(runner.session.path).read_text(encoding="utf-8").splitlines()]
                 self.assertTrue(any(r.get("e", {}).get("id") == completed["id"] and r["e"].get("meta", {}).get("chart") for r in records))
                 self.assertFalse(any(e.get("type") == "model_request" for e in events))
+                review.assert_not_called()
                 events.clear()
                 runner.cfg["permissions"] = {"deny": ["data_chart"]}
                 runner.run("Bar chart: Denied\nItem,Count\nA,1\nB,3")
                 self.assertTrue(next(e for e in events if e.get("type") == "tool_end")["denied"])
                 self.assertFalse(any(e.get("meta", {}).get("chart") for e in events))
                 self.assertTrue(next(e for e in events if e.get("type") == "turn_end")["error"])
+                review.assert_not_called()
 
     def test_named_program_runs_once_and_returns_literal_result_including_an_error_like_prefix(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1",
