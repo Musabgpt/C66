@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
+
+const source = name => readFileSync(new URL('../assistant_ui/' + name, import.meta.url), 'utf8');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const chart = {kind: 'line', title: 'Quarter <Q>', category: 'Month', labels: ['March', 'April', 'May'],
+  series: [{name: 'Net', values: ['-3.80', null, '8']}, {name: 'Returns', values: ['0', '1', '3']}]};
+
+function page(t) {
+  const dom = new JSDOM(source('index.html'), {runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/'});
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.eval(source('assistant_charts.js'));
+  return w;
+}
+
+test('line gaps, exact values, category selection and quoted titles', t => {
+  const w = page(t);
+  const fig = w.MusabCharts.figure(chart, 'ar');
+  assert.equal(fig.querySelector('figcaption').textContent, 'Quarter <Q>');
+  assert.equal(fig.querySelector('figcaption').childElementCount, 0);
+  const path = fig.querySelector('.series-0 path').getAttribute('d');
+  assert.equal(path.match(/M/g).length, 2);
+  assert.ok(!path.includes('L'));
+  assert.equal(fig.querySelector('tbody tr td').textContent, '-3.80');
+  const select = fig.querySelector('select');
+  select.value = '1';
+  select.dispatchEvent(new w.Event('change'));
+  assert.ok(fig.querySelector('output').textContent.includes('لا توجد قيمة'));
+  assert.equal(fig.querySelectorAll('tbody tr').length, 3);
+  assert.equal(w.MusabCharts.figure({...chart, series: [{name: 'Bad', values: ['1', 'Infinity', '2']}]}, 'en'), null);
+});
+
+test('negative bars and zero use a single shared zero baseline', t => {
+  const w = page(t);
+  const fig = w.MusabCharts.figure({...chart, kind: 'bar'}, 'en');
+  const [negative, positive] = fig.querySelectorAll('g.series-0 rect');
+  const baseline = Number(negative.getAttribute('y'));
+  assert.ok(baseline > Number(positive.getAttribute('y')));
+  assert.ok(Math.abs(Number(positive.getAttribute('y')) + Number(positive.getAttribute('height')) - baseline) < 1e-8);
+  assert.equal(fig.querySelector('g.series-1 rect').getAttribute('height'), '0');
+});
+
+test('history restores a chart only for a successful data_chart receipt; composer sends a normal chat turn', async t => {
+  const w = page(t), d = w.document, sent = [];
+  w.localStorage.setItem('ma.session', 's');
+  w.EventSource = class {};
+  w.fetch = async (path, opt) => {
+    let reply = {};
+    if (path === '/api/state') reply = {settings: {lang: 'en'}};
+    if (path === '/api/sessions/s') reply = {events: [
+      {type: 'turn_start', text: 'Chart'},
+      ...[{name: 'browser', ok: true}, {name: 'data_chart', ok: false}, {name: 'data_chart', ok: true, denied: true},
+        {name: 'data_chart', ok: true}].map(flags => ({type: 'tool_end', meta: {chart}, ...flags})),
+      {type: 'turn_end', seconds: .23}]};
+    if (path === '/api/sessions' && opt.method === 'POST') reply = {id: 'new'};
+    if (path.endsWith('/send')) sent.push(JSON.parse(opt.body));
+    return {ok: true, json: async () => reply};
+  };
+  w.eval(source('assistant.js'));
+  await tick(); await tick();
+  assert.equal(d.querySelectorAll('#messages .data-figure').length, 1);
+  assert.match(d.querySelector('.steps').textContent, /230/);
+  d.querySelector('#new-chat').click();
+  d.querySelector('.task-chart').click();
+  const form = d.querySelector('.chart-form');
+  form.querySelector('input').value = 'Balance';
+  form.querySelector('select').value = 'line';
+  form.querySelector('textarea').value = 'Item\tCost\tCount\nA\t-1\t2\nB\t4\t';
+  form.querySelector('button').click();
+  await tick();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].text, 'Line chart: Balance\nItem\tCost\tCount\nA\t-1\t2\nB\t4\t');
+  assert.equal(d.querySelector('#send').getAttribute('aria-label'), 'Stop');
+});

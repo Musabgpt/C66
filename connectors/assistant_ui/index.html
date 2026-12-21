@@ -19,9 +19,16 @@
 
   <main id="thread" aria-live="polite">
     <section id="home">
-      <h1 id="hello"></h1>
-      <p id="hello-sub"></p>
+      <div id="welcome">
+        <h1 id="hello"></h1>
+        <p id="hello-sub"></p>
+        <form id="browse" hidden>
+          <input id="address" type="text" dir="auto" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <button id="visit" type="submit" class="icon"></button>
+        </form>
+      </div>
       <div id="setup" hidden></div>
+      <div id="shortcuts"></div>
       <div id="tasks"></div>
     </section>
     <div id="messages"></div>
@@ -42,7 +49,7 @@
 </div>
 
 <div id="sheet" class="sheet" hidden>
-  <div class="sheet-card" role="dialog" aria-modal="true">
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <header><span id="sheet-title"></span><button id="sheet-close" class="icon" type="button" aria-label="Close"></button></header>
     <div id="sheet-body"></div>
   </div>
@@ -50,6 +57,7 @@
 <div id="toast" hidden></div>
 
 <script src="markdown.js"></script>
+<script src="assistant_charts.js"></script>
 <script src="assistant.js"></script>
 </body>
 </html>

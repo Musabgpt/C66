@@ -427,6 +427,15 @@ def route(handler, method, path, body=None):
             handler._json(update(body))
         elif method == "GET" and path == "/api/assistant/development":
             handler._json(workflow_lab.report())
+        elif method == "GET" and path == "/api/assistant/skills":
+            from . import clawhub_catalog
+            store = _store()
+            try:
+                enabled = store.enabled
+                handler._json({"enabled": enabled, "skills": text_skills.library() if enabled else [],
+                               "installed": clawhub_catalog.installed_entries(clawhub_catalog.BY_SOURCE)})
+            finally:
+                store.close()
         elif method == "GET" and path == "/api/assistant/browser":
             # The assistant's own browser, for the small live window in the conversation: its screen as a JPEG
             # (?shot=1), or where it is.
@@ -505,9 +514,9 @@ def t_learn(ctx, lesson, about=""):
     return "Kept for next time: " + kept, {"lesson": kept}
 
 
-from . import text_skills, workflow_lab  # register the local skill tools
+from . import assistant_charts, text_skills, workflow_lab  # register assistant tools
 
-NAMES = ["my_info", "learn", "self_development", "text_skill"]
+NAMES = ["my_info", "learn", "self_development", "text_skill", "data_chart"]
 
 # The mail the assistant sends is a whole message, and an answer goes into the conversation it answers
 # (assistant_mail.py takes the place of the engine's gmail_send and adds gmail_reply).

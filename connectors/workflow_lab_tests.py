@@ -103,3 +103,47 @@ class WorkflowLabTests(unittest.TestCase):
             with self.assertRaisesRegex(tools.ToolError, "signed APK"):
                 operation()
         self.assertEqual(evolution.status()["current"]["revision"], "packaged")
+
+    def test_background_trains_a_private_router_and_rejects_conflicts(self):
+        from . import skill_maintenance
+        memory = SimpleNamespace(enabled=True)
+        lab.run_due()
+        def observe(text, label="meeting_minutes"):
+            events = [{"type": "turn_start", "text": text},
+                      {"type": "tool_start", "id": "x", "name": "clawhub_workflow", "args": {"skill_id": label}},
+                      {"type": "tool_end", "id": "x", "ok": True}]
+            lab.observe(SimpleNamespace(memory=memory, session=SimpleNamespace(id="test", events=events)))
+        observe("capture orchid recap today")
+        observe("save orchid recap after lunch")
+        observe("capture orchid recap today")
+        skill_maintenance.run()
+        self.assertFalse(lab.suggested("draft orchid recap tomorrow", memory))
+        observe("write orchid recap for my colleagues")
+        self.assertEqual(lab.report()["personal"]["examples"], 3)
+        skill_maintenance.run()
+        self.assertEqual(lab.suggested("draft orchid recap tomorrow", memory), "meeting_minutes")
+        self.assertFalse(lab.suggested("do not draft orchid recap tomorrow", memory))
+        self.assertFalse(lab.suggested("draft orchid recap tomorrow", SimpleNamespace(enabled=False)))
+        self.assertEqual(lab.report()["personal"]["held_out_matches"], 1)
+        self.assertNotIn("orchid", lab._path().read_text(encoding="utf-8"))
+        observe("collect orchid recap instead", "cornell_notes")
+        self.assertFalse(lab.suggested("draft orchid recap tomorrow", memory))
+        skill_maintenance.run()
+        self.assertFalse(lab.suggested("draft orchid recap tomorrow", memory))
+
+    def test_background_restores_verified_text_program_before_the_next_use(self):
+        from . import skill_maintenance, text_skills
+        ctx = SimpleNamespace(agent=SimpleNamespace(memory=SimpleNamespace(enabled=True)))
+        for fn in (str.upper, str.lower):
+            examples = [{"input": item, "output": fn(item)} for item in ("Ab", "Cd", "Ef")]
+            text_skills.text_skill(ctx, "learn", name="case test", examples=examples)
+        skills = text_skills._read()
+        skills["case test"]["active"]["fingerprint"] = "bad"
+        text_skills._save(skills)
+        first = skill_maintenance.run()
+        self.assertEqual(first["programs"], {"checked": 1, "restored": 1, "unavailable": 0})
+        self.assertEqual(text_skills._read()["case test"]["active"]["steps"], ["upper"])
+        self.assertEqual(lab.report()["background"], first)
+        self.assertEqual(skill_maintenance.run()["programs"]["restored"], 0)
+        self.assertEqual(len(lab.report()["history"]), 1)
+        self.assertNotIn("case test", skill_maintenance._path().read_text(encoding="utf-8"))

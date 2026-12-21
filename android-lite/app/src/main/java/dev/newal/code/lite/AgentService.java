@@ -104,6 +104,7 @@ public class AgentService extends Service {
                 error = "";
                 watch(python);
                 TaskAlarms.schedule(this);
+                SkillMaintenanceJob.schedule(this);
             } catch (Exception e) {
                 error = String.valueOf(e);
                 Log.e("NewAlCode", "cannot start", e);

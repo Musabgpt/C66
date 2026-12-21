@@ -5,7 +5,9 @@ import zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
     required = ["automation.py", "auto_update.py", "automation_tests.py", "auto_update_tests.py", "native-compat.json", "agent.py", "tools.py", "server.py", "plugins.py", "addons.py", "mcp.py", "session.py",
                 "autonomy.py", "autonomy_tests.py", "connectors.py", "documents.py", "evolution.py", "memory_api.py", "memory_tests.py", "document_tests.py", "evolution_tests.py", "addon_tests.py", "assistant.py", "assistant_tests.py", "ui/index.html", "ui/assistant.js", "ui/assistant.css", "ui/markdown.js"]
-    required.extend(("workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py"))
+    required.extend(("workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py",
+                     "assistant_charts.py", "local_requests.py", "assistant_charts_tests.py", "ui/assistant_charts.js",
+                     "ui/noto-sans-arabic.woff2", "licenses/NotoSansArabic-OFL.txt", "skill_maintenance.py"))
     for path in required:
         assert "newal_code/" + path in archive.namelist(), "Missing packaged feature: " + path
     assert "pypdf/__init__.py" in archive.namelist(), "PDF reader missing from packaged engine"
@@ -25,7 +27,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     for anchor in ("/api/sessions", "/api/approvals/", "/api/assistant", "onPhoneVoice", "onPhoneShared"):
         assert anchor in script, "Assistant page feature missing: " + anchor
     extra = sorted(n for n in archive.namelist() if n.startswith("newal_code/ui/")
-                   and n.rsplit("/", 1)[-1] not in ("index.html", "assistant.js", "assistant.css", "markdown.js", "icon.svg", "favicon.ico"))
+                   and n.rsplit("/", 1)[-1] not in ("index.html", "assistant.js", "assistant_charts.js", "assistant.css",
+                                                   "noto-sans-arabic.woff2", "markdown.js", "icon.svg", "favicon.ico"))
     assert not extra, "Developer interface files shipped: " + ", ".join(extra[:6])
     prompt = archive.read("newal_code/agent_prompt_assistant.md").decode()
     assert prompt.startswith("You are MusabAI, the user's personal assistant"), "The assistant's prompt is not packaged"

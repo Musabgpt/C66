@@ -13,7 +13,8 @@ ASSETS = ("cacert.pem", "python-stdlib.zip", "python-extra.zip", "python-dynload
 LIBRARIES = ("libcrypto_python.so", "libllama-server.so", "libnewalpy.so", "libpython3.14.so", "libsqlite3_python.so", "libssl_python.so")
 # The app's page is the personal assistant's one screen. The developer interface's files are still in the engine
 # source (its own tests read them) but are not shipped: nothing loads them.
-PAGE = ("index.html", "assistant.js", "assistant.css", "markdown.js", "icon.svg", "favicon.ico")
+PAGE = ("index.html", "assistant.js", "assistant_charts.js", "assistant.css", "noto-sans-arabic.woff2",
+        "markdown.js", "icon.svg", "favicon.ico")
 
 
 def shipped(relative):

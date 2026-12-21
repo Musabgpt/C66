@@ -11,6 +11,21 @@
   var WORDS = {
     ar: {
       placeholder: "اكتب طلبك أو تحدّث…",
+      chart: "رسم البيانات", d_chart: "رسم الجدول", library: "المهارات", saved_skills: "مهاراتك النصية",
+      address: "الصق رابطًا لتصفّحه مع المساعد", visit: "فتح الصفحة", browse_skills: "البحث في ClawHub",
+      request_skill: "استخدم مهارة {name} لمساعدتي في ", run_skill: "شغّل مهارة", skill_input: "أدخل النص الذي تريد تحويله",
+      skill_use: "استخدام", local_skills: "مهارات ClawHub المدمجة", skill_new: "علّمني مهارة نصية جديدة",
+      teach_prompt: "أنشئ مهارة نصية اسمها ", skill_catalog: "ابحث في سجل ClawHub عن مهارات لمهمة ",
+      dev_background: "آخر فحص في الخلفية", dev_checked: "فحص {n} من المهارات النصية واستعاد {r}",
+      dev_broken: "مهارات تحتاج إصلاحًا", dev_private: "أمثلة التعلّم من الاستخدام", dev_trained: "أنماط تعلّمها من استخدامك",
+      dev_library_error: "تعذّرت قراءة مكتبة المهارات", dev_pending: "بانتظار أول فحص من Android",
+      catalog_labels: { travel_packing: "تجهيز حقيبة السفر", rank_tasks: "ترتيب المهام", cornell_notes: "ملاحظات كورنيل",
+        github_repo_issues: "مشكلات GitHub", drive_find_files: "البحث في Drive", gmail_triage: "فرز Gmail",
+        calendar_agenda: "جدول المواعيد", meeting_minutes: "محضر الاجتماع", android_phone: "استخدام الهاتف",
+        web_browser: "تصفّح المواقع", explain_simply: "تبسيط الأفكار", weekly_review: "المراجعة الأسبوعية",
+        weekly_meals: "وجبات الأسبوع", proofread_draft: "تدقيق النص" },
+      dev_cycle: "زمن اختبار المهارات", dev_fixed: "اختيار المهارة في الحالات الاختبارية",
+      dev_runtime: "زمن آخر اختبار", ms: "{n} ملّي ثانية", done_ms: "تم في {n} ملّي ثانية", stop_action: "إيقاف",
       point_color: "لون البكسل عند نقطة التحديد (sRGB)",
       d_text_skill: "مهارة نصية محلية", d_development: "فحص تطوير المهارات",
       development: "تطوير المهارات", development_sub: "العبارات التي تعلّمها المساعد ونتائج اختبارها",
@@ -66,6 +81,21 @@
     },
     en: {
       placeholder: "Type or say what you need…",
+      chart: "Chart data", d_chart: "Charting the table", library: "Skills", saved_skills: "Your text skills",
+      address: "Paste a link to browse together", visit: "Open page", browse_skills: "Search ClawHub",
+      request_skill: "Use the {name} skill to help me with ", run_skill: "Run skill", skill_input: "Enter the text to transform",
+      skill_use: "Use", local_skills: "Built-in ClawHub skills", skill_new: "Teach a new text skill",
+      teach_prompt: "Create a reusable text skill named ", skill_catalog: "Search ClawHub for skills that help me ",
+      dev_background: "Last background check", dev_checked: "Checked {n} text skills and restored {r}",
+      dev_broken: "Skills needing repair", dev_private: "Learning examples from use", dev_trained: "Patterns learned from your requests",
+      dev_library_error: "Could not read the skill library", dev_pending: "Waiting for Android’s first check",
+      catalog_labels: { travel_packing: "Packing checklist", rank_tasks: "Task prioritization", cornell_notes: "Cornell notes",
+        github_repo_issues: "GitHub issues", drive_find_files: "Find Drive files", gmail_triage: "Gmail triage",
+        calendar_agenda: "Calendar agenda", meeting_minutes: "Meeting minutes", android_phone: "Phone control",
+        web_browser: "Web browsing", explain_simply: "Explain simply", weekly_review: "Weekly review",
+        weekly_meals: "Weekly meal plan", proofread_draft: "Proofreading" },
+      dev_cycle: "Skill test duration", dev_fixed: "Workflow selection on fixed test cases",
+      dev_runtime: "Last test duration", ms: "{n} ms", done_ms: "Done in {n} ms", stop_action: "Stop",
       point_color: "Pixel color at the selected point (sRGB)",
       d_text_skill: "Local text skill", d_development: "Checking skill development",
       development: "Skill development", development_sub: "Learned phrases and their test results",
@@ -142,6 +172,9 @@
     post: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
     form: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     remind: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16zM10 21h4"/>',
+    chart: '<path d="M4 4v16h16M8 16v-3m4 3V9m4 7v-5M7 8l5-4 5 2"/>',
+    library: '<path d="M12 3 2 8l10 5 10-5-10-5ZM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5"/>',
+    visit: '<path d="M5 19 19 5M6 5h13v13"/>',
     trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
     clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7-7l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.6-7.6"/>',
     share: '<circle cx="6" cy="12" r="2.3"/><circle cx="17.5" cy="6" r="2.3"/><circle cx="17.5" cy="18" r="2.3"/><path d="M8 11l7.4-3.9M8 13l7.4 3.9"/>'
@@ -214,7 +247,7 @@
       return t(steps[op] || "d_read");
     }
     var plain = {
-      self_development: "d_development", text_skill: "d_text_skill",
+      self_development: "d_development", text_skill: "d_text_skill", data_chart: "d_chart",
       calculator_app: "d_calculator", clawhub_search: "d_catalog", clawhub_browse: "d_catalog", clawhub_workflow: "d_workflow",
       file_create: "d_file", file_read: "d_file_read", file_list: "d_files", gmail_reply: "d_send_mail",
       phone_sequence: "d_steps", phone_routine: "d_routine", phone_agent: "d_agent", screen_look: "d_look",
@@ -505,6 +538,7 @@
     var b = $("#send");
     b.classList.toggle("stop", on);
     b.innerHTML = icon(on ? "stop" : "send");
+    b.setAttribute("aria-label", t(on ? "stop_action" : "send"));
     $("#dot").classList.toggle("busy", on);
     if (on) hideReplies();
   }
@@ -518,7 +552,8 @@
   function finishSteps(L, ev) {
     var n = L.steps.length;
     var parts = [ev.error === "interrupted" ? t("stopped") : ev.error ? t("failed")
-      : t("done_in", { s: Math.max(1, Math.round(ev.seconds || 0)) })];
+      : ev.seconds > 0 && ev.seconds < 1 ? t("done_ms", { n: Math.round(ev.seconds * 1000) })
+      : t("done_in", { s: Math.round(ev.seconds || 0) })];
     if (n) parts.push(n === 1 ? t("one_step") : t("steps", { n: n }));
     var d = el("details", "steps");
     d.appendChild(el("summary", "", parts.join(" · ")));
@@ -547,10 +582,16 @@
         L.raw += ev.text || "";
         if (!L.pending) {
           L.pending = true;
-          requestAnimationFrame(function () { if (L.text) L.text.innerHTML = md(L.raw); L.pending = false; });
+          requestAnimationFrame(function () {
+            if (L.text) {
+              var stick = nearBottom();
+              L.text.innerHTML = md(L.raw);
+              if (L.doing && L.doing !== L.box.lastChild) L.box.appendChild(L.doing);
+              if (stick) scrollDown(true);
+            }
+            L.pending = false;
+          });
         }
-        if (L.doing) L.box.appendChild(L.doing);
-        scrollDown();
         break;
       case "stream_reset":
         L = live();
@@ -560,7 +601,10 @@
         L = live();
         if (!String(ev.text || "").trim()) { if (L.text) { L.text.remove(); L.text = null; } break; }
         if (!L.text) { L.text = el("div", "ai"); L.text.dir = "auto"; L.box.appendChild(L.text); }
-        L.text.innerHTML = md(ev.text);
+        if (ev.literal) {
+          L.text.classList.add("literal");
+          L.text.textContent = ev.text;
+        } else L.text.innerHTML = md(ev.text);
         L.text.classList.toggle("note", !ev.final);
         if (ev.final) S.lastFinal = ev.text;
         L.text = null;
@@ -586,6 +630,10 @@
         if (L.byId[ev.id]) L.byId[ev.id].ok = !!ev.ok && !ev.denied;
         if (ev.name === "browser") { browserAt(L, ev.meta, ev.ok && !ev.denied); if (!replay) browserFrame(L); }
         if (ev.meta && ev.meta.file && ev.ok) fileCard(L, ev.meta.file);
+        if (ev.name === "data_chart" && ev.ok && !ev.denied && ev.meta && window.MusabCharts) {
+          var figure = window.MusabCharts.figure(ev.meta.chart, S.lang);
+          if (figure) L.box.appendChild(figure);
+        }
         if (ev.name === "clawhub_workflow" && ev.ok && ev.meta && ev.meta.link_required &&
             ["gmail", "calendar", "drive", "github"].indexOf(ev.meta.provider) >= 0) {
           var accountButton = el("button", "btn small", t("connect") + " · " + t(ev.meta.provider));
@@ -754,10 +802,12 @@
     return creating;
   }
 
-  function send(text, voiceId) {
-    text = String(text || "").trim();
+  function send(text, voiceId, fromSheet) {
+    text = String(text || "").trimStart();
+    var literal = /^(?:bar chart|line chart|رسم أعمدة|رسم خطي|run skill|شغّل مهارة|شغل مهارة|طبّق مهارتي|طبق مهارتي)\s*[:：]/i.test(text);
+    if (!literal) text = text.trimEnd();
     if (S.busy) return;
-    var files = voiceId ? [] : S.files.slice();
+    var files = voiceId || fromSheet ? [] : S.files.slice();
     var part = files.find(function (f) { return f.preview; });
     if (part && !part.path) {
       if (part.saving) return;
@@ -780,10 +830,10 @@
     }
     hideReplies();
     var input = $("#input");
-    if (!voiceId) input.value = "";
+    if (!voiceId && !fromSheet) input.value = "";
     grow();
     // One-step requests (an alarm, a call, the torch): the phone does them itself, at once, with no model.
-    if (phone && phone.quick && !files.length && !voiceId) {
+    if (phone && phone.quick && !files.length && !voiceId && !literal) {
       try {
         var r = JSON.parse(phone.quick(text) || "{}");
         if (r.handled) {
@@ -830,8 +880,46 @@
     greet();
     var box = $("#tasks");
     box.innerHTML = "";
+    var browse = $("#browse");
+    browse.hidden = !(phone && phone.openBrowserPage);
+    $("#address").placeholder = t("address");
+    $("#address").setAttribute("aria-label", t("address"));
+    $("#visit").innerHTML = icon("visit");
+    $("#visit").setAttribute("aria-label", t("visit"));
+    browse.onsubmit = function (event) {
+      event.preventDefault();
+      var url = $("#address").value.trim();
+      if (!url || /\s/.test(url)) return toast(t("page_unavailable"));
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+      try {
+        var page = new URL(url);
+        if (!/^https?:$/.test(page.protocol) || page.username || page.password) throw new Error();
+        openBrowserPage(page.href);
+      } catch (_) { toast(t("page_unavailable")); }
+    };
+    var shortcuts = $("#shortcuts");
+    shortcuts.replaceChildren();
+    function shortcut(name, action) {
+      var b = el("button", "shortcut task-" + name);
+      b.type = "button";
+      var glyph = el("span", "glyph");
+      glyph.innerHTML = icon(name);
+      b.append(glyph, el("b", "", t(name)));
+      b.onclick = action;
+      shortcuts.appendChild(b);
+    }
+    shortcut("library", openLibrary);
+    if (window.MusabCharts) {
+      shortcut("chart", function () {
+        window.MusabCharts.composer(openSheet(t("chart")), S.lang, function (request) {
+          closeSheet();
+          send(request, null, true);
+        });
+      });
+    }
     TASKS.forEach(function (task) {
       var b = el("button", "task");
+      b.dataset.task = task[0];
       b.type = "button";
       var g = el("span", "glyph");
       g.innerHTML = icon(task[0]);
@@ -870,10 +958,65 @@
     $("#sheet-title").textContent = title;
     var body = $("#sheet-body");
     body.innerHTML = "";
+    body.scrollTop = 0;
     $("#sheet").hidden = false;
     return body;
   }
   function closeSheet() { $("#sheet").hidden = true; renderHome(); }
+
+  function openLibrary() {
+    var body = openSheet(t("library"));
+    var pane = el("div");
+    body.appendChild(pane);
+    function draft(text) {
+      closeSheet();
+      var input = $("#input");
+      input.value = text + input.value;
+      grow();
+      input.focus();
+    }
+    function action(title, fn) {
+      var b = el("button", "btn wide", t(title));
+      b.type = "button";
+      b.onclick = fn;
+      pane.appendChild(b);
+    }
+    function list(title, rows, personal) {
+      if (!rows.length) return;
+      pane.appendChild(el("div", "group", t(title) + " (" + rows.length + ")"));
+      var card = el("div", "card");
+      rows.forEach(function (item) {
+        var r = row(personal ? item.name : WORDS[S.lang].catalog_labels[item.name] || item.name, item.source || "");
+        var b = el("button", "btn small", t(item.ready === false ? "unavailable" : "skill_use"));
+        b.disabled = item.ready === false;
+        b.type = "button";
+        b.onclick = function () {
+          if (!personal) return draft(t("request_skill", {name: item.source}));
+          var form = el("form", "chart-form"), input = el("textarea");
+          input.dir = "auto"; input.rows = 8; input.maxLength = 12000; input.required = true;
+          input.placeholder = t("skill_input");
+          input.setAttribute("aria-label", t("skill_input"));
+          form.append(input, el("button", "btn go", t("run_skill")));
+          form.onsubmit = function (e) {
+            e.preventDefault();
+            closeSheet();
+            send(t("run_skill") + ": " + item.name + "\n" + input.value, null, true);
+          };
+          openSheet(item.name).appendChild(form);
+        };
+        r.appendChild(b);
+        card.appendChild(r);
+      });
+      pane.appendChild(card);
+    }
+    action("development", openDevelopment);
+    action("browse_skills", function () { draft(t("skill_catalog")); });
+    api("/api/assistant/skills").then(function (data) {
+      if (data.enabled) action("skill_new", function () { draft(t("teach_prompt")); });
+      list("saved_skills", data.skills || [], true);
+      list("local_skills", data.installed || [], false);
+    }).catch(function (e) { pane.appendChild(el("div", "empty-note", e.message)); });
+  }
 
   function ago(seconds) {
     var s = Math.max(0, Date.now() / 1000 - (seconds || 0));
@@ -1008,14 +1151,37 @@
       var history = data.history || [];
       var latest = history[history.length - 1];
       var card = el("div", "card");
+      if (latest && window.MusabCharts) {
+        var benchmark = window.MusabCharts.benchmark(latest.active_benchmark, [t("dev_fixed"), t("dev_before"), t("dev_after")]);
+        if (benchmark) body.appendChild(benchmark);
+      }
       body.appendChild(card);
       card.appendChild(row(t("dev_version"), String(data.build)));
-      if (latest && latest.active_benchmark) {
-        var score = latest.active_benchmark;
-        card.appendChild(row(t("dev_benchmark"), t("dev_before") + " " + score.baseline + "/" + score.total
-          + " · " + t("dev_after") + " " + score.passed + "/" + score.total));
-      }
       card.appendChild(row(t("dev_real"), String(data.live_comparisons || 0)));
+      if (data.personal) {
+        card.appendChild(row(t("dev_private"), String(data.personal.examples)));
+        card.appendChild(row(t("dev_trained"), String(data.personal.features)));
+      }
+      var job = data.background;
+      var stamp = job && job.at ? new Date(job.at * 1000).toLocaleString(S.lang) : t("dev_pending");
+      card.appendChild(row(t("dev_background"), stamp));
+      if (job && job.programs) {
+        var programs = job.programs;
+        card.appendChild(row(programs.library_error ? t("dev_library_error")
+          : t("dev_checked", {n: programs.checked, r: programs.restored}), t("ms", {n: job.duration_ms})));
+        if (programs.unavailable) card.appendChild(row(t("dev_broken"), String(programs.unavailable)));
+      }
+      if (latest && Number.isFinite(latest.duration_ms)) {
+        card.appendChild(row(t("dev_runtime"), t("ms", { n: latest.duration_ms })));
+      }
+      var runs = history.filter(h => Number.isFinite(h.duration_ms) && h.at > 0).slice(-12);
+      if (runs.length >= 2 && window.MusabCharts) {
+        var dates = new Intl.DateTimeFormat(S.lang, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+        var times = window.MusabCharts.figure({kind: "line", title: t("dev_cycle"), category: t("dev_version"),
+          labels: runs.map(h => String(h.build) + " · " + dates.format(h.at * 1000)),
+          series: [{name: t("ms", {n: ""}).trim(), values: runs.map(h => String(h.duration_ms))}]}, S.lang);
+        if (times) body.appendChild(times);
+      }
       body.appendChild(el("div", "group", t("dev_learned") + " (" + data.instructions.length + ")"));
       var rules = el("div", "card");
       data.instructions.forEach(function (item) {
@@ -1193,6 +1359,7 @@
       this.value = "";
     };
     $("#send").innerHTML = icon("send");
+    $("#send").setAttribute("aria-label", t("send"));
     $("#input").placeholder = t("placeholder");
     $("#mic").hidden = !(phone && phone.listen);
 
@@ -1243,7 +1410,7 @@
     (d.files || []).forEach(function (p) { S.files.push({ path: p, name: baseName(p) }); });
     renderAttached();
     var input = $("#input");
-    if (d.text) input.value = d.text + "\n\n";
+    if (d.text) input.value = d.text;
     grow();
     input.focus();
     toast(t("shared"), 4500);

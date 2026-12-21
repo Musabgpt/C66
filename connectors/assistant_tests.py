@@ -14,6 +14,7 @@ from .calculator_app_tests import CalculatorAppTests  # noqa: F401 - CI suite
 from .clawhub_browse_tests import ClawHubBrowseTests  # noqa: F401 - CI suite
 from .workflow_lab_tests import WorkflowLabTests  # noqa: F401 - CI suite
 from .text_skills_tests import TextSkillTests  # noqa: F401 - CI suite
+from .assistant_charts_tests import ChartTests  # noqa: F401 - CI suite
 
 UI = Path(__file__).with_name("ui")
 
@@ -485,7 +486,7 @@ class AssistantPageTests(_Saved):
     def test_the_page_is_one_screen_with_none_of_the_developer_layers(self):
         page = (UI / "index.html").read_text(encoding="utf-8")
         scripts = re.findall(r'<script src="([^"]+)"', page)
-        self.assertEqual(scripts, ["markdown.js", "assistant.js"])
+        self.assertEqual(scripts, ["markdown.js", "assistant_charts.js", "assistant.js"])
         self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)"', page), ["assistant.css"])
         for gone in ("open-models", "open-github", "toggle-terminal", "review", "Plugins", "app.js"):
             self.assertNotIn(gone, page)

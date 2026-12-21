@@ -31,7 +31,7 @@ ASSISTANT = (
     "phone", "screen_look", "phone_routine", "phone_sequence", "phone_agent",
     "browser", "browser_agent",
     "web_search", "web_fetch", "weather", "clawhub_search", "clawhub_browse", "clawhub_workflow", "calculator_app",
-    "my_info", "learn", "self_development", "text_skill",
+    "my_info", "learn", "self_development", "text_skill", "data_chart",
     "file_create", "file_read", "file_list",
     "scheduled_task_create", "scheduled_task_list", "scheduled_task_pause",
     "scheduled_task_resume", "scheduled_task_delete",
@@ -104,7 +104,7 @@ SMALL_ASSISTANT = (MARKER + "\\n\\nYou are MusabAI, the user's personal assistan
 
 '''
 
-UI_FILES = ("index.html", "assistant.js", "assistant.css")
+UI_FILES = ("index.html", "assistant.js", "assistant_charts.js", "assistant.css", "noto-sans-arabic.woff2")
 
 
 def _soft(path, before, after):
@@ -124,6 +124,52 @@ def _must(text, anchor, what):
         raise SystemExit("Unsafe patch refused: %s anchor missing for the assistant layer" % what)
 
 
+def apply_local_requests(package):
+    changes = {
+        "service.py": [
+            ('        text = (text or "").strip()\n        s = self.get(sid)',
+             '        from . import local_requests\n'
+             '        text = text.lstrip() if local_requests.on_phone(text) else (text or "").strip()\n'
+             '        s = self.get(sid)'),
+            ('        text = mentions.expand(s, text)',
+             '        from . import local_requests\n'
+             '        if images or not local_requests.on_phone(text):\n'
+             '            text = mentions.expand(s, text)')],
+        "agent.py": [
+            ('                names = [n for n in names if n in tools.SMALL_SET]',
+             '                from . import lean\n'
+             '                local_tools = ("data_chart", "text_skill") if lean.assistant() else ()\n'
+             '                names = [n for n in names if n in tools.SMALL_SET or n in local_tools]'),
+            ('        content, prefetch = self._user_content(text, extra_context)',
+             '        from . import local_requests\n'
+             '        direct = None if images or self.depth or s.goal or not self.persist or any(hook_cfg.values()) else local_requests.on_phone(text)\n'
+             '        if direct:\n'
+             '            self.schemas()\n'
+             '            if direct[0] not in s.tool_names:\n'
+             '                direct = None\n'
+             '        if direct:\n'
+             '            first = not any(m.get("role") == "user" for m in s.messages)\n'
+             '            parts = ([self._context_block()] if first else []) + extra_context + [text]\n'
+             '            content, prefetch = "\\n\\n".join(parts), None\n'
+             '        else:\n'
+             '            content, prefetch = self._user_content(text, extra_context)'),
+            ('                self._maybe_compact()\n                comp = self._call()',
+             '                if direct:\n'
+             '                    answer, error = local_requests.execute(self, ctx, direct)\n'
+             '                    acted = True\n'
+             '                    break\n'
+             '                self._maybe_compact()\n                comp = self._call()')],
+    }
+    for name, edits in changes.items():
+        path = package / name
+        text = path.read_text(encoding="utf-8")
+        for before, after in edits:
+            if after not in text:
+                _must(text, before, name + " local requests")
+                text = text.replace(before, after, 1)
+        path.write_text(text, encoding="utf-8")
+
+
 def apply(src, package, replace):
     for name in ("assistant.py", "assistant_tests.py", "assistant_mail.py", "assistant_mail_tests.py",
                  "assistant_files.py", "assistant_office.py", "assistant_files_tests.py",
@@ -132,7 +178,8 @@ def apply(src, package, replace):
 
     # 1) The prompt, whole, in its own file: the app's engine reads it, the developer profile stays for the rest.
     for name in ("clawhub_catalog.py", "clawhub_browse.py", "calculator_app.py", "clawhub_browse_tests.py", "calculator_app_tests.py",
-                 "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py"):
+                 "workflow_lab.py", "workflow_examples.py", "workflow_lab_tests.py", "text_skills.py", "text_skills_tests.py",
+                 "assistant_charts.py", "local_requests.py", "assistant_charts_tests.py", "skill_maintenance.py"):
         shutil.copyfile(src / name, package / name)
     replace(package / "tools.py", "from . import weather as _weather",
             "from . import calculator_app, clawhub_browse, clawhub_catalog  # noqa: F401 - register tools\n"
@@ -241,7 +288,7 @@ def apply(src, package, replace):
                             "                named = text_skills.task_note(text, self.memory)\n"
                             "                if named:\n"
                             "                    parts.append(named)\n"
-                            "                workflow = clawhub_catalog.task_note(text)\n"
+                            "                workflow = clawhub_catalog.task_note(text, self.memory)\n"
                             "                if workflow:\n"
                             "                    parts.append(workflow)\n"
                             "                learned = (learned + \"\\n\\n\" + language).strip() if language else learned\n"
@@ -288,6 +335,9 @@ def apply(src, package, replace):
     # app's package, see package_baseline.py).
     for name in UI_FILES:
         shutil.copyfile(src / "assistant_ui" / name, package / "ui" / name)
+    (package / "licenses").mkdir(exist_ok=True)
+    shutil.copyfile(src / "assistant_ui/NotoSansArabic-OFL.txt", package / "licenses/NotoSansArabic-OFL.txt")
+    apply_local_requests(package)
 
     # Keep the developer engine's separate opt-in update channel. The Android host uses its packaged
     # permission policy and updates its learned routing programs through workflow_lab.

@@ -140,7 +140,7 @@ def _without_marks(text):
                    if not ("\u064b" <= c <= "\u065f" or c == "\u0640"))
 
 
-def task_note(text):
+def task_note(text, memory=None):
     text = _without_marks(text)
     notes = []
     for name, spec in WORKFLOWS.items():
@@ -150,7 +150,7 @@ def task_note(text):
     if not notes:
         from . import workflow_lab
         try:
-            learned = workflow_lab.suggested(text)
+            learned = workflow_lab.suggested(text, memory)
         except (OSError, ValueError):
             learned = ""
         if learned:

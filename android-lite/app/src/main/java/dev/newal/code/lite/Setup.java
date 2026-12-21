@@ -191,6 +191,28 @@ final class Setup {
         return pb.start();
     }
 
+    /** Run the packaged learning checks without starting the UI, a model or either HTTP server. */
+    Process startMaintenance() throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(libDir + "/libnewalpy.so", "-m", "newal_code.skill_maintenance");
+        Map<String, String> env = pb.environment();
+        env.put("HOME", home.getPath());
+        env.put("NEWAL_CODE_HOME", new File(home, ".newal-code").getPath());
+        env.put("PYTHONHOME", python.getPath());
+        env.put("PYTHONPATH", app.getPath());
+        env.put("PYTHONSAFEPATH", "1");
+        env.put("PYTHONNOUSERSITE", "1");
+        env.put("NEWAL_PACKAGED_ENGINE", app.getPath());
+        env.put("NEWAL_PACKAGED_BUILD", String.valueOf(BuildConfig.VERSION_CODE));
+        env.put("NEWAL_WORKFLOW_ENGINE", "1");
+        env.put("LD_LIBRARY_PATH", libDir);
+        env.put("TMPDIR", ctx.getCacheDir().getPath());
+        env.remove("NEWAL_ACTIVE_REVISION");
+        pb.directory(home);
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(new File(ctx.getCacheDir(), "maintenance.log"));
+        return pb.start();
+    }
+
     String logTail() {
         try {
             String s = read(log);

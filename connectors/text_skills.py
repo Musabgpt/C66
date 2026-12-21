@@ -8,6 +8,7 @@ import threading
 import unicodedata
 
 from . import settings, tools
+from .skill_maintenance import exclusive
 
 _lock = threading.RLock()
 MAX_SKILLS = 24
@@ -156,6 +157,29 @@ def _active(skill):
     return None
 
 
+def check_all():
+    """Replay host checks on every program and proactively recover the last verified revision."""
+    with _lock, exclusive("text-skills"):
+        skills = _read()
+        restored = unavailable = 0
+        for name, entry in skills.items():
+            current = _active(entry)
+            if not current:
+                unavailable += 1
+            elif current != entry.get("active"):
+                skills[name] = {"active": current, "previous": None, "recovery": "background host checks"}
+                restored += 1
+        if restored:
+            _save(skills)
+        return {"checked": len(skills), "restored": restored, "unavailable": unavailable}
+
+
+def library():
+    with _lock:
+        skills = _read()
+        return [{"name": key, "ready": bool(_active(skills[key]))} for key in sorted(skills)]
+
+
 def task_note(text, memory):
     if not getattr(memory, "enabled", False):
         return ""
@@ -185,11 +209,11 @@ def text_skill(ctx, action, name="", text="", examples=None):
     if action != "forget" and not getattr(getattr(getattr(ctx, "agent", None), "memory", None), "enabled", False):
         raise tools.ToolError("Persistent memory is disabled for text skills")
     name = _name(name) if action != "list" else ""
-    with _lock:
+    if action == "list":
+        rows = library()
+        return json.dumps(rows, ensure_ascii=False), {"count": len(rows)}
+    with _lock, exclusive("text-skills"):
         skills = _read()
-        if action == "list":
-            rows = [{"name": key, "ready": bool(_active(skills[key]))} for key in sorted(skills)]
-            return json.dumps(rows, ensure_ascii=False), {"count": len(rows)}
         entry = skills.get(name, {})
         if action == "forget":
             removed = name in skills

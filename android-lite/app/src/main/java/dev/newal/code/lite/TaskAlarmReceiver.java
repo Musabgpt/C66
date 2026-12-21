@@ -23,5 +23,9 @@ public class TaskAlarmReceiver extends BroadcastReceiver {
             }
         }
         TaskAlarms.schedule(context, retry);
+        if (intent != null && (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction()))) {
+            SkillMaintenanceJob.schedule(context);
+        }
     }
 }
