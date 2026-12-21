@@ -37,6 +37,13 @@
       dev_targets: { meeting_minutes: "محضر الاجتماع", cornell_notes: "ملاحظات كورنيل", rank_tasks: "ترتيب المهام", weekly_review: "مراجعة الأسبوع" },
       select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
       morning: "صباح الخير", evening: "مساء الخير", hello_sub: "ماذا أنجز لك اليوم؟",
+      live: "مباشر", live_title: "التحكم المباشر", live_begin: "ابدأ الجلسة",
+      live_intro: "يظهر شريط فوق تطبيقاتك. المس سطر الحالة لنقله إلى أعلى الشاشة أو أسفلها.",
+      live_mark: "اضغط 123 لترقيم الأزرار. اختر «صوت» أو «اكتب» وجرّب «اضغط رقم ٣».",
+      live_point: "جرّب «افتح الحاسبة»، ثم «أين زر الجمع؟». عندما تظهر العلامة قل «اضغط عليه».",
+      live_end: "اضغط ■ لإيقاف الأمر أو × لإنهاء الجلسة. تنتهي الجلسة بقفل الشاشة أو بعد خمس دقائق من الخمول.",
+      live_note: "تُنفَّذ الأوامر على هاتفك. يستمع «صوت» لأمر واحد عبر خدمة التعرّف الصوتي. عند اختيار «أرشدني» نرسل سؤالك وأسماء الأزرار للنموذج الذي اخترته ليشير إلى زر.",
+      live_unavailable: "تعذّر تشغيل الشريط. تأكد من تفعيل خدمة MusabAI في إعدادات تسهيل الاستخدام.",
       setup: "فعّل التحكم بالهاتف ليعمل المساعد داخل تطبيقاتك.", enable: "تفعيل",
       mail: "البريد", mail_sub: "اقرأ الجديد ولخّص المهم", mail_text: "اقرأ بريدي الجديد ولخّص لي المهم وما يحتاج رداً.",
       messages: "الرسائل", messages_sub: "ما وصلك مع ردود مقترحة",
@@ -110,6 +117,13 @@
       dev_targets: { meeting_minutes: "Meeting minutes", cornell_notes: "Cornell notes", rank_tasks: "Task prioritization", weekly_review: "Weekly review" },
       select_part: "Tap a part of the preview to ask about it", selected_part: "Selected area", ask_part: "Explain what I marked inside the circle.",
       morning: "Good morning", evening: "Good evening", hello_sub: "What can I get done for you today?",
+      live: "Live", live_title: "Live controls", live_begin: "Start session",
+      live_intro: "A control bar appears over your apps. Tap its status to move it between the top and bottom of your screen.",
+      live_mark: "Tap 123 to number the buttons. Choose Voice or Type and try “tap number 3”.",
+      live_point: "Try “open calculator”, then “where is plus?”. When the highlight appears, say “tap it”.",
+      live_end: "Tap ■ to stop an action or × to end the session. Locking the screen or five minutes of inactivity ends the session.",
+      live_note: "Commands run on your phone. Voice uses your speech recognition service for one command at a time. Guide me sends your question and button labels to your chosen model to highlight a control.",
+      live_unavailable: "Could not start Live. Make sure MusabAI is enabled in Accessibility settings.",
       setup: "Turn on phone control so the assistant can work inside your apps.", enable: "Turn on",
       mail: "Email", mail_sub: "Read what is new, summarised", mail_text: "Read my new email and summarise what matters and what needs a reply.",
       messages: "Messages", messages_sub: "What came in, with suggested replies",
@@ -895,6 +909,10 @@
   }
   function renderHome() {
     greet();
+    var live = $("#live-start");
+    live.hidden = !(phone && phone.startScreenGuide);
+    live.querySelector("span").textContent = t("live");
+    live.onclick = openLive;
     var box = $("#tasks");
     box.innerHTML = "";
     var browse = $("#browse");
@@ -980,6 +998,29 @@
     return body;
   }
   function closeSheet() { $("#sheet").hidden = true; renderHome(); }
+
+  function openLive() {
+    var pane = el("div", "live-intro"), steps = el("ol"), start = el("button", "", t("live_begin"));
+    ["live_mark", "live_point", "live_end"].forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
+    start.type = "button";
+    start.onclick = function () {
+      try { if (phone.startScreenGuide(S.lang === "ar")) return closeSheet(); } catch (_) {}
+      if (!pane.querySelector('[role="alert"]')) {
+        var note = el("p", "", t("live_unavailable"));
+        note.setAttribute("role", "alert");
+        pane.insertBefore(note, start);
+      }
+      if (phone.openAccessibilitySettings) {
+        start.textContent = t("enable");
+        start.onclick = function () {
+          phone.openAccessibilitySettings();
+          closeSheet();
+        };
+      }
+    };
+    pane.append(el("p", "", t("live_intro")), steps, el("p", "live-note", t("live_note")), start);
+    openSheet(t("live_title")).appendChild(pane);
+  }
 
   function textTask(name, guide) {
     var form = el("form", "chart-form"), input = el("textarea");

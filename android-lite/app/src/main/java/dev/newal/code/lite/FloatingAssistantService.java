@@ -1102,11 +1102,16 @@ public final class FloatingAssistantService extends Service implements Recogniti
     }
 
     private JSONObject request(String method, String url, JSONObject payload, int readTimeoutMs) throws Exception {
+        return localRequest(this, method, url, payload, readTimeoutMs);
+    }
+
+    static JSONObject localRequest(Context context, String method, String url, JSONObject payload, int readTimeoutMs) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + Setup.PORT + url).openConnection();
         c.setConnectTimeout(4500);
         c.setReadTimeout(readTimeoutMs);
         c.setRequestMethod(method);
-        c.setRequestProperty("X-NewAl-Key", new Setup(this).key());
+        c.setInstanceFollowRedirects(false);
+        c.setRequestProperty("X-NewAl-Key", new Setup(context).key());
         c.setRequestProperty("Accept", "application/json");
         if (payload != null) {
             c.setDoOutput(true);

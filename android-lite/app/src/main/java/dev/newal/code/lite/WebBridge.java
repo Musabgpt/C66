@@ -208,6 +208,20 @@ final class WebBridge {
         });
     }
 
+    /** Only the local assistant page exposes the user's explicit start control. No session survives unbinding. */
+    @JavascriptInterface
+    public boolean startScreenGuide(boolean arabic) {
+        try {
+            return Phone.onMain(() -> {
+                if (act.isFinishing() || !act.hasWindowFocus() || PhoneControlService.on == null) return false;
+                PhoneControlService.on.showGuide(arabic);
+                return true;
+            });
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     /** The assistant's own browser, brought in front of the conversation for the user (a sign-in, a check). */
     @JavascriptInterface
     public void showBrowser() {

@@ -1,0 +1,124 @@
+package dev.newal.code.lite;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Parse an explicit command from the live bar. Never parse the text of another app as a command. */
+final class LiveCommand {
+    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
+    final Kind kind;
+    final String value;
+
+    private LiveCommand(Kind kind, String value) {
+        this.kind = kind;
+        this.value = value;
+    }
+
+    private static final Pattern TYPE = Pattern.compile("^(?:اكتب|أكتب|type|enter text)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern POINT = Pattern.compile(
+            "^(?:وين|اين|دلني علي|اشرح لي مكان|حدد|وريني|ارني|show me|find|highlight|where is|point to) (?:زر |the |button )?(.+)$");
+    private static final Pattern TAP = Pattern.compile("^(?:اضغط|انقر|اكبس|المس|tap|click|press) (?:علي |زر |the |button )?(.+)$");
+    private static final Pattern OPEN = Pattern.compile("^(?:افتح|شغل|open|launch) (?:تطبيق |برنامج |app )?(.+)$");
+    private static final Pattern REVIEW = Pattern.compile(
+            "(?:^|[^\\p{L}])(?:send|submit|publish|post|share|delete|erase|remove|uninstall|buy|order|checkout|pay|transfer|"
+                    + "subscribe|purchase|confirm|accept|agree|allow|authorize|grant|install|call|dial|sign in|log in|"
+                    + "ارسال|ارسل|نشر|انشر|مشاركه|شارك|ازاله|حذف|احذف|الغاء التثبيت|شراء|اشتر|الدفع|دفع|ادفع|تحويل|"
+                    + "تاكيد|اكد|تثبيت|السماح|سماح|موافق|اوافق|اتصل|اتصال|اشتراك|تسجيل الدخول)(?:$|[^\\p{L}])");
+
+    static String fold(String s) {
+        String text = TextFold.fold(s).replaceAll("[.،,!?؟]+$", "").trim();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            int digit = Character.digit(c, 10);
+            out.append(digit >= 0 ? (char) ('0' + digit) : c);
+        }
+        return out.toString();
+    }
+
+    static boolean review(String label) {
+        return REVIEW.matcher(fold(label).replace('_', ' ')).find();
+    }
+
+    static int number(String text) {
+        String value = fold(text);
+        if (!value.matches("(?:#|رقم |number |no )\\s*[0-9]{1,2}")) return -1;
+        return Integer.parseInt(value.replaceAll("[^0-9]", ""));
+    }
+
+    static List<LiveCommand> parse(String phrase) {
+        List<LiveCommand> result = new ArrayList<>();
+        if (phrase == null || phrase.length() > 1000) return result;
+        Matcher typing = TYPE.matcher(phrase.trim());
+        if (typing.matches()) {
+            // Dictation is opaque. A "then" in the passage cannot become an action.
+            result.add(new LiveCommand(Kind.TYPE, typing.group(1)));
+            return result;
+        }
+        String[] parts = fold(phrase).split("\\s+(?:ثم|وبعدين|بعدين|then|and then)\\s+", -1);
+        if (parts.length > 10) return result;
+        for (String part : parts) {
+            LiveCommand cmd = one(part);
+            if (parts.length > 1 && (cmd.kind != Kind.TAP && cmd.kind != Kind.POINT && cmd.kind != Kind.SCROLL)) {
+                return new ArrayList<>();
+            }
+            result.add(cmd);
+        }
+        return result;
+    }
+
+    private static LiveCommand one(String part) {
+        if (part.matches("توقف|وقف|الغاء|الغي|stop|cancel|pause")) return new LiveCommand(Kind.CANCEL, "");
+        if (part.matches("انه الجلسه|انهاء الجلسه|اغلق المساعد|exit|end session")) return new LiveCommand(Kind.CLOSE, "");
+        if (part.matches("رقم الازرار|اظهر الارقام|الارقام|رقم الشاشه|ارني الازرار|show numbers|numbers|number buttons"))
+            return new LiveCommand(Kind.MARK, "");
+        if (part.matches("اخف الارقام|اخفي الارقام|اخف العلامات|hide numbers|hide|clear marks"))
+            return new LiveCommand(Kind.HIDE, "");
+        if (part.matches("رجوع|ارجع|للخلف|back|go back")) return new LiveCommand(Kind.BACK, "");
+        if (part.matches("الشاشه الرئيسيه|الرئيسيه|home|go home")) return new LiveCommand(Kind.HOME, "");
+        if (part.matches("انزل|للاسفل|مرر (الي )?(الاسفل|للاسفل|لتحت)|scroll down|page down"))
+            return new LiveCommand(Kind.SCROLL, "down");
+        if (part.matches("اصعد|للاعلي|اطلع|مرر (الي )?(الاعلي|للاعلي|لفوق)|scroll up|page up"))
+            return new LiveCommand(Kind.SCROLL, "up");
+        Matcher match = POINT.matcher(part);
+        if (match.matches()) return new LiveCommand(Kind.POINT, match.group(1));
+        match = TAP.matcher(part);
+        if (match.matches()) return new LiveCommand(Kind.TAP, match.group(1));
+        match = OPEN.matcher(part);
+        if (match.matches()) return new LiveCommand(Kind.OPEN, match.group(1));
+        return new LiveCommand(Kind.HELP, part);
+    }
+
+    static String key(String label) {
+        String f = fold(label);
+        if (f.matches("ال(?:جمع|ضرب|طرح|قسمه|مساواه)")) f = f.substring(2);
+        switch (f) {
+            case "plus": case "جمع": case "زائد": return "+";
+            case "minus": case "ناقص": case "طرح": case "−": return "-";
+            case "ضرب": case "في": case "multiply": case "times": case "*": case "×": return "×";
+            case "divide": case "قسمه": case "/": case "÷": return "÷";
+            case "يساوي": case "مساواه": case "equals": case "equal": return "=";
+            default: return f;
+        }
+    }
+
+    /** Tapping is exact. In guide mode a unique partial label may also be highlighted. */
+    static int match(List<String> labels, String query, boolean guide) {
+        String wanted = key(query);
+        if (wanted.isEmpty()) return -1;
+        int best = -1, partial = -1;
+        for (int i = 0; i < labels.size(); i++) {
+            String candidate = key(labels.get(i));
+            if (candidate.equals(wanted)) {
+                if (best >= 0) return -2;
+                best = i;
+            } else if (guide && wanted.length() >= 2 && candidate.contains(wanted)) {
+                partial = partial == -1 ? i : -2;
+            }
+        }
+        return best == -1 ? partial : best;
+    }
+}

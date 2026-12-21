@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class PhoneControlService extends AccessibilityService {
     static volatile PhoneControlService on;
+    private LiveScreenGuide guide;
     private static final int MAX_ITEMS = 150;
 
     /** What the last look at the screen numbered: [n] -> the node (and where it was, if it has gone stale since). */
@@ -42,22 +43,43 @@ public class PhoneControlService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
+        endGuide();
         on = null;
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
+        endGuide();
         on = null;
         super.onDestroy();
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (guide != null) guide.onEvent(event);
     }
 
     @Override
     public void onInterrupt() {
+        endGuide();
+    }
+
+    void showGuide(boolean arabic) {
+        if (guide != null) return;
+        guide = new LiveScreenGuide(this, arabic);
+        try {
+            guide.show();
+        } catch (RuntimeException e) {
+            endGuide();
+            throw e;
+        }
+    }
+
+    void endGuide() {
+        LiveScreenGuide previous = guide;
+        guide = null;
+        if (previous != null) previous.close();
     }
 
     static PhoneControlService need() {

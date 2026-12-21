@@ -12,6 +12,48 @@ from unittest.mock import Mock, patch
 from . import clawhub_text as guides, local_requests, providers, tools
 
 
+class LiveGuideTests(unittest.TestCase):
+    def setUp(self):
+        from . import assistant, models
+        self.guide = assistant.guide_button
+        self.client = Mock()
+        self.result = providers.Completion()
+        self.client.chat.return_value = self.result
+        self.body = {"question": "Which control adds?", "language": "ar",
+                     "labels": ["Plus", "Call 123 456 789", "user@example.org", "https://example.org/a"]}
+        for change in (patch.object(assistant.settings, "user", return_value={"model": "test"}),
+                       patch.object(models, "resolve", return_value="test"),
+                       patch.object(models, "connect", return_value=self.client)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def test_highlight_only_masks_contacts_and_never_exposes_tools(self):
+        self.result.content = '```json\n{"target":1,"hint":"زر الجمع"}\n```'
+        self.assertEqual(self.guide(self.body), {"target": 1, "hint": "زر الجمع"})
+        args, kwargs = self.client.chat.call_args
+        self.assertIsNone(kwargs["tools"])
+        self.assertEqual([m["role"] for m in args[0]], ["system", "user"])
+        data = json.loads(args[0][1]["content"])
+        self.assertEqual([b["label"] for b in data["buttons"]], ["Plus", "Call …", "…", "…"])
+        self.assertEqual(data["buttons"][0]["id"], 1)
+
+    def test_refuses_incorrect_or_unbounded_replies(self):
+        for target in (True, 5, -1, "1", 1.5):
+            self.result.content = json.dumps({"target": target, "hint": "hint"})
+            with self.assertRaises(tools.ToolError):
+                self.guide(self.body)
+        self.result.content = '{"target":1,"hint":"ok"}'
+        self.result.tool_calls = [{"name": "phone"}]
+        with self.assertRaises(tools.ToolError):
+            self.guide(self.body)
+
+    def test_bad_input_never_reaches_the_model(self):
+        for labels in ([], ["  "], ["x"] * 49, ["x" * 111], [{}], "secret"):
+            with self.assertRaises(tools.ToolError):
+                self.guide(dict(self.body, labels=labels))
+        self.client.chat.assert_not_called()
+
+
 class PublicGuideTests(unittest.TestCase):
     def setUp(self):
         self.source = "publisher/study-cards"

@@ -108,6 +108,7 @@ final class QuickPhoneActions {
         KNOWN_APPS.put("الاسماء", new String[] {"com.samsung.android.app.contacts", "com.google.android.contacts", "com.android.contacts"});
         KNOWN_APPS.put("الحاسبه", new String[] {"com.sec.android.app.popupcalculator", "com.google.android.calculator"});
         KNOWN_APPS.put("حاسبه", new String[] {"com.sec.android.app.popupcalculator", "com.google.android.calculator"});
+        KNOWN_APPS.put("calculator", new String[] {"com.sec.android.app.popupcalculator", "com.google.android.calculator"});
         KNOWN_APPS.put("الاله الحاسبه", new String[] {"com.sec.android.app.popupcalculator", "com.google.android.calculator"});
         KNOWN_APPS.put("الساعه", new String[] {"com.sec.android.app.clockpackage", "com.google.android.deskclock"});
         KNOWN_APPS.put("المنبه", new String[] {"com.sec.android.app.clockpackage", "com.google.android.deskclock"});
@@ -446,7 +447,7 @@ final class QuickPhoneActions {
         return null;
     }
 
-    private static ActionResult openAppByName(Context context, String rawTarget) {
+    static ActionResult openAppByName(Context context, String rawTarget) {
         PackageManager pm = context.getPackageManager();
         String target = TextFold.fold(rawTarget);
         String targetNoAl = target.startsWith("ال") && target.length() > 2 ? target.substring(2) : target;

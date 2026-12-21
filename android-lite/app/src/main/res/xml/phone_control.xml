@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NewAl Code's phone control: it reads the screen on demand (no events are watched) and makes gestures. -->
+<!-- Content changes are subscribed to at runtime only while the user has the live guide open. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/a11y_description"
     android:accessibilityEventTypes="typeWindowStateChanged"

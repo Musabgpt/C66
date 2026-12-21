@@ -16,6 +16,33 @@ function page(t) {
   return w;
 }
 
+test('Live is phone-only and begins only after an explicit start, including the accessibility fallback', async t => {
+  for (const mode of ['absent', 'disabled', 'active']) {
+    const w = page(t), d = w.document, calls = [];
+    if (mode !== 'absent') w.NewAlPhone = {
+      startScreenGuide: arabic => { calls.push(arabic); return mode === 'active'; },
+      openAccessibilitySettings: () => calls.push('settings')
+    };
+    w.EventSource = class {};
+    w.fetch = async path => ({ok: true, json: async () => path === '/api/state' ? {settings: {lang: 'ar'}} : {}});
+    w.eval(source('assistant.js'));
+    await tick(); await tick();
+    assert.equal(d.querySelector('#live-start').hidden, mode === 'absent');
+    if (mode === 'absent') continue;
+    d.querySelector('#live-start').click();
+    assert.match(d.querySelector('.live-note').textContent, /أسماء الأزرار/);
+    assert.deepEqual(calls, []);
+    d.querySelector('.live-intro button').click();
+    assert.deepEqual(calls, [true]);
+    assert.equal(d.querySelector('#sheet').hidden, mode === 'active');
+    if (mode === 'disabled') {
+      assert.ok(d.querySelector('.live-intro [role=alert]'));
+      d.querySelector('.live-intro button').click();
+      assert.deepEqual(calls, [true, 'settings']);
+    }
+  }
+});
+
 test('line gaps, exact values, category selection and quoted titles', t => {
   const w = page(t);
   const fig = w.MusabCharts.figure(chart, 'ar');

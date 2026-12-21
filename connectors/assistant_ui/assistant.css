@@ -95,7 +95,20 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   box-shadow: 0 0 0 16px rgba(160, 240, 225, .05), 0 0 0 32px rgba(160, 240, 225, .04);
 }
 #welcome::after { inset-inline-end: -68px; top: -162px; }
-#hello { margin: 0; font-size: clamp(28px, 5vw, 36px); line-height: 1.5; font-weight: 700; }
+.greeting { display: flex; gap: 9px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+#hello { margin: 0; font-size: clamp(28px, 5vw, 36px); line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
+#live-start {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; font-weight: 700; font-size: 14px;
+  color: #092f35; background: #91ebd1; border-radius: 24px; padding: 8px 15px; min-height: 44px;
+}
+#live-start:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.live-intro { padding: 0 5px; line-height: 1.75; }
+.live-intro p { margin: 6px 0 12px; }
+.live-intro ol { margin: 12px 0; padding: 14px 18px; padding-inline-start: 38px; border-radius: 18px; background: var(--accent-soft); }
+.live-intro li + li { margin-top: 9px; }
+.live-intro li::marker { font-weight: 700; color: var(--accent); }
+.live-intro .live-note { font-size: 14px; color: var(--muted); }
+.live-intro button { width: 100%; background: var(--accent); color: var(--accent-text); border-radius: 16px; padding: 13px; font-weight: 700; }
 #hello-sub { margin: 3px 0; color: #d1eae5; font-size: 15px; }
 #browse { display: flex; gap: 2px; align-items: center; margin-top: 15px; background: #f7fffd; border-radius: 14px; color: #143535; }
 #address { min-width: 0; flex: 1; font-size: 14px; padding: 7px 13px; border: 0; outline: none; background: transparent; }
