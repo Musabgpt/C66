@@ -163,6 +163,12 @@ def apply_local_requests(package):
              '                    acted = True\n'
              '                    break\n'
              '                self._maybe_compact()\n                comp = self._call()'),
+            ('                    continue\n                answer = shown(comp.content)',
+             '                    delivered = local_requests.finish_guide(self, ctx, comp.tool_calls, text, images)\n'
+             '                    if delivered is not None:\n'
+             '                        answer = delivered\n'
+             '                        break\n'
+             '                    continue\n                answer = shown(comp.content)'),
             ('            assistant.after_turn(self, error)',
              '            if not direct:\n'
              '                assistant.after_turn(self, error)')],

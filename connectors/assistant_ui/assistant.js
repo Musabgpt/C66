@@ -612,7 +612,10 @@
           L.text.textContent = ev.text;
         } else L.text.innerHTML = md(ev.text);
         L.text.classList.toggle("note", !ev.final);
-        if (ev.final) S.lastFinal = ev.text;
+        if (ev.final) {
+          S.lastFinal = ev.text;
+          L.voiceDraft = ev.guide && L.guideDraft;
+        }
         L.text = null;
         L.raw = "";
         if (L.doing) L.box.appendChild(L.doing);
@@ -641,6 +644,7 @@
           if (figure) L.box.appendChild(figure);
         }
         if (ev.name === "clawhub_text" && ev.ok && !ev.denied && ev.meta && typeof ev.meta.draft === "string") {
+          L.guideDraft = ev.meta.draft;
           var draft = el("div", "ai literal guide-draft", ev.meta.draft);
           draft.dir = "auto";
           L.box.appendChild(draft);
@@ -687,7 +691,7 @@
           browserFrame(L);                       // the picture stays on what the browser ended on
           setBusy(false);
           if (L.voiceId && phone && phone.browserVoiceAnswer) {
-            phone.browserVoiceAnswer(L.voiceId, String(ev.answer || S.lastFinal || ev.error || ""));
+            phone.browserVoiceAnswer(L.voiceId, String((!ev.error && L.voiceDraft) || ev.answer || S.lastFinal || ev.error || ""));
           }
           $("#approvals").innerHTML = "";
           if (/[?؟]\s*$/.test(S.lastFinal)) showReplies();

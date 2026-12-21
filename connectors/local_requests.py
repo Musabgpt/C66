@@ -48,14 +48,17 @@ def on_phone(text):
     return command if lean.assistant() else None
 
 
+def _simple_turn(agent, images):
+    hooks = agent.cfg.get("hooks") or {}
+    return (not images and not agent.depth and not agent.session.goal and agent.persist
+            and isinstance(hooks, dict) and not any(hooks.values()))
+
+
 def prepare(agent, text, images):
     """Resolve only the allowed built-in. Connector discovery and provider startup are unrelated to a local turn."""
+    if not _simple_turn(agent, images):
+        return None
     session = agent.session
-    if images or agent.depth or session.goal or not agent.persist:
-        return None
-    hooks = agent.cfg.get("hooks") or {}
-    if not isinstance(hooks, dict) or any(hooks.values()):
-        return None
     command = on_phone(text)
     if command is None:
         return None
@@ -65,6 +68,43 @@ def prepare(agent, text, images):
     if name not in session.tool_names:
         session.tool_names.append(name)
     return command
+
+
+def _attribution(meta, ar):
+    return ("استخدمت دليل " if ar else "Used guide ") + meta["source"] + " · " + meta["version"]
+
+
+def finish_guide(agent, ctx, calls, text, images):
+    """A successful guide already rendered the answer. End a standalone drafting turn with its source."""
+    if len(calls) != 1 or calls[0]["name"] != "clawhub_text":
+        return None
+    if (os.environ.get("NEWAL_WORKFLOW_ENGINE") != "1" or ctx.changed or ctx.cancel.is_set()
+            or not _simple_turn(agent, images) or _FILES in text):
+        return None
+    from . import lean
+    if not lean.assistant():
+        return None
+    receipt = None
+    for event in reversed(agent.session.events):
+        if event.get("sub"):
+            continue
+        if event.get("type") == "turn_start":
+            break
+        if event.get("type") == "tool_start" and event.get("name") not in (
+                "clawhub_text", "clawhub_search", "clawhub_browse", "clawhub_workflow"):
+            return None
+        if (event.get("type") == "tool_end" and event.get("name") == "clawhub_text"
+                and event.get("id") == calls[0]["id"] and receipt is None):
+            receipt = event
+    if not receipt or not receipt.get("ok") or receipt.get("denied"):
+        return None
+    meta = receipt.get("meta") or {}
+    if not all(isinstance(meta.get(key), str) and meta[key] for key in ("source", "version", "draft")):
+        return None
+    answer = _attribution(meta, bool(re.search(r"[\u0621-\u064a]", text)))
+    agent.session.add({"role": "assistant", "content": answer})
+    agent.emit({"type": "assistant", "text": answer, "final": True, "literal": True, "guide": True})
+    return answer
 
 
 def execute(agent, ctx, command):
@@ -83,6 +123,8 @@ def execute(agent, ctx, command):
     result = session.messages[-1]["content"]
     if not receipt.get("ok") or receipt.get("denied"):
         answer = str(result).removeprefix("error: ") or ("تعذّر إكمال الطلب." if ar else "The request could not be completed.")
+        if ar and name == "clawhub_text" and answer == "This version has no clean, warning-free scan":
+            answer = "تعذّر التحقق من فحص خالٍ من التحذيرات لهذا الإصدار. اختر دليلًا آخر."
         session.add({"role": "assistant", "content": answer})
         agent.emit({"type": "error", "message": answer})
         return answer, "local_tool_failed"
@@ -91,9 +133,10 @@ def execute(agent, ctx, command):
         rows, series = len(chart["labels"]), len(chart["series"])
         answer = f"عدد الفئات {rows}، وعدد سلاسل البيانات {series}." if ar else f"{rows} categories, {series} data series."
     elif name == "clawhub_text":
-        answer = ("استخدمت دليل " if ar else "Used guide ") + args["skill_id"] + " · " + receipt["meta"]["version"]
+        answer = _attribution(receipt["meta"], ar)
     else:
         answer = result if result else ("الناتج نص فارغ." if ar else "The result is an empty string.")
     session.add({"role": "assistant", "content": answer})
-    agent.emit({"type": "assistant", "text": answer, "final": True, "literal": name == "text_skill"})
+    agent.emit({"type": "assistant", "text": answer, "final": True,
+                "literal": name in ("text_skill", "clawhub_text"), "guide": name == "clawhub_text"})
     return answer, ""

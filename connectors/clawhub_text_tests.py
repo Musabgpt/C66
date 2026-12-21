@@ -1,6 +1,9 @@
 """The registry guide is version-bound and isolated from the tool-capable conversation."""
 import hashlib
 import json
+import os
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import threading
 import unittest
@@ -78,3 +81,50 @@ class PublicGuideTests(unittest.TestCase):
         with self.fetch(), self.assertRaises(tools.ToolError):
             guides.draft(self.ctx, self.source, "Build study cards")
         self.assertEqual(self.ctx.emit.call_args.args[0]["type"], "model_request")
+
+    def test_model_selected_draft_ends_once_and_keeps_generated_prose_out_of_history(self):
+        from . import agent, assistant, models, session, settings
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {
+                "NEWAL_WORKFLOW_ENGINE": "1", "NEWAL_PACKAGED_ENGINE": root}), \
+                patch.object(settings, "HOME", root), patch.object(settings, "SESSIONS", str(Path(root) / "sessions")), \
+                patch.object(assistant, "after_turn"):
+            client = models.Client({"provider": "openai", "id": "auto-draft"}, object(), "unused")
+            runner = agent.Agent(session.Session(root, mode="full-auto"), client=client,
+                                 agent_def={"tools": ["clawhub_text"]})
+            self.addCleanup(runner.memory.close)
+            runner.session.tool_names = ["clawhub_text"]
+            call = providers.Completion()
+            call.tool_calls = [{"id": "first", "name": "clawhub_text", "arguments": json.dumps({
+                "skill_id": self.source, "task": "A card about Rome"})}]
+            card = providers.Completion()
+            card.content = "What is the capital of Italy?\nRome."
+            with self.fetch(), patch.object(runner, "_call", side_effect=[call]) as select, \
+                    patch.object(client, "chat", return_value=card) as draft:
+                answer = runner.run("أنشئ بطاقة مراجعة عن روما.")
+            select.assert_called_once()
+            draft.assert_called_once()
+            self.assertEqual(answer, "استخدمت دليل publisher/study-cards · 1.0.0")
+            self.assertNotIn(card.content, str(runner.session.messages))
+            events = runner.session.events
+            self.assertEqual([e["meta"]["draft"] for e in events if e.get("type") == "tool_end"], [card.content])
+            self.assertEqual([e["text"] for e in events if e.get("type") == "assistant" and e.get("final")], [answer])
+            self.assertFalse(events[-1].get("error"))
+
+    def test_incomplete_denied_mixed_or_earlier_drafts_do_not_end_a_turn(self):
+        ctx = SimpleNamespace(changed=set(), cancel=threading.Event())
+        tool = {"id": "draft", "name": "clawhub_text"}
+        receipt = dict(tool, type="tool_end", ok=True, meta={"draft": "Card", "source": self.source, "version": "v1"})
+        start = {"type": "turn_start"}
+        session = SimpleNamespace(events=[], goal=False)
+        runner = SimpleNamespace(session=session, cfg={}, depth=0, persist=True)
+        from . import lean
+        with patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1"}), patch.object(lean, "assistant", return_value=True):
+            for events in ([start, dict(receipt, ok=False)], [start, dict(receipt, denied=True)],
+                           [start, dict(receipt, meta={})], [receipt, start], [start, dict(receipt, id="other")],
+                           [start, {"type": "tool_start", "name": "phone"}, receipt]):
+                session.events = events
+                self.assertIsNone(local_requests.finish_guide(runner, ctx, [tool], "test", []))
+            session.events = [start, receipt]
+            self.assertIsNone(local_requests.finish_guide(runner, ctx, [tool, tool], "test", []))
+            session.goal = True
+            self.assertIsNone(local_requests.finish_guide(runner, ctx, [tool], "test", []))

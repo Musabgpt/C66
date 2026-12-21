@@ -119,3 +119,28 @@ test('browsing skills keeps the owner, isolates guide output, preserves drafts a
   assert.equal(d.querySelector('.guide-draft').childElementCount, 0);
   assert.match(d.querySelector('.guide-draft').textContent, /untrusted/);
 });
+
+test('a voice request reads the finished guide once rather than just the attribution', async t => {
+  const w = page(t), spoken = [];
+  let events;
+  w.NewAlPhone = {browserVoiceAnswer: (id, words) => spoken.push([id, words])};
+  w.EventSource = class { constructor() { events = this; } };
+  w.fetch = async path => ({ok: true, json: async () =>
+    path === '/api/state' ? {settings: {lang: 'en'}} : path === '/api/sessions' ? {id: 'voice-test'} : {}});
+  w.eval(source('assistant.js'));
+  await tick();
+  const emit = e => events.onmessage({data: JSON.stringify({session: 'voice-test', ...e})});
+  w.browserVoiceQuestion('first', 'Make a study card', {url: 'https://example.org/'});
+  await tick();
+  emit({type: 'turn_start', text: 'Make a study card'});
+  emit({type: 'tool_end', name: 'clawhub_text', ok: true, meta: {draft: 'Capital of Italy? Rome.'}});
+  emit({type: 'assistant', text: 'Used guide author/flashcards', final: true, literal: true, guide: true});
+  emit({type: 'turn_end', answer: 'Used guide author/flashcards', seconds: 1});
+  assert.deepEqual(spoken, [['first', 'Capital of Italy? Rome.']]);
+  w.browserVoiceQuestion('second', 'What next?', {});
+  await tick();
+  emit({type: 'turn_start', text: 'What next?'});
+  emit({type: 'assistant', text: 'Try again tomorrow.', final: true});
+  emit({type: 'turn_end', answer: 'Try again tomorrow.', seconds: 1});
+  assert.deepEqual(spoken[1], ['second', 'Try again tomorrow.']);
+});
