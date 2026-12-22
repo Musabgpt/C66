@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Parse an explicit command from the live bar. Never parse the text of another app as a command. */
 final class LiveCommand {
-    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, WEB, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
+    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, WEB, SEARCH, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
     final Kind kind;
     final String value;
 
@@ -18,13 +18,19 @@ final class LiveCommand {
 
     private static final Pattern TYPE = Pattern.compile("^(?:اكتب|أكتب|type|enter text)\\s+(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern SEARCH = Pattern.compile(
+            "^(?:ابحث|إبحث|دور|دوّر|فتش|search)(?:\\s+(?:عن|علي|على|for))?\\s+(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FOLLOW = Pattern.compile(
+            "(?:[,،]?\\s+(?:ثم|وبعدين|بعدين|then|and then|and)\\s+|[,،]?\\s+و\\s*)(?=(?:اضغط|انقر|اكتب|أكتب|ابحث|دور|فتش|مرر|اظهر|أظهر|tap|type|search|scroll|show)\\s+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PREFACE = Pattern.compile(
+            "^(?:(?:يا )?مصعب[,،]?\\s+|hey musab[,،]?\\s+)?(?:من فضلك |لو سمحت |ممكن |please )?", Pattern.CASE_INSENSITIVE);
     private static final Pattern WEBSITE = Pattern.compile(
             "^(?:(?:افتح|إفتح|أفتح)\\s+(?:موقع|صفحة|رابط)|open (?:website|page|site)|browse to)\\s+(.+)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern POINT = Pattern.compile(
             "^(?:وين|اين|دلني علي|اشرح لي مكان|حدد|وريني|ارني|show me|find|highlight|where is|point to) (?:زر |the |button )?(.+)$");
     private static final Pattern TAP = Pattern.compile("^(?:اضغط|انقر|اكبس|المس|tap|click|press) (?:علي |زر |the |button )?(.+)$");
-    private static final Pattern OPEN = Pattern.compile("^(?:افتح|شغل|open|launch) (?:تطبيق |برنامج |app )?(.+)$");
+    private static final Pattern OPEN = Pattern.compile("^(?:افتح|افتحلي|شغل|شغلي|open|launch) (?:لي )?(?:تطبيق |برنامج |app )?(.+)$");
     private static final Pattern END_PUNCTUATION = Pattern.compile("[.،,!?؟]+$");
     private static final Pattern OPERATOR = Pattern.compile("ال(?:جمع|زائد|ضرب|طرح|ناقص|قسمه|مساواه|يساوي)");
     private static final Pattern MATH_WORDS = Pattern.compile(
@@ -52,8 +58,22 @@ final class LiveCommand {
         return REVIEW.matcher(fold(label).replace('_', ' ')).find();
     }
 
+    static boolean isSearch(String label) {
+        String clean = fold(label).replace('_', ' ').replace('/', ' ').replace(':', ' ');
+        return Pattern.compile("(?:^|\\s)(?:بحث|البحث|ابحث|search)(?:$|\\s)").matcher(clean).find();
+    }
+
     static int number(String text) {
         String value = fold(text);
+        if (value.startsWith("رقم ") || value.startsWith("number ")) {
+            String spoken = value.substring(value.indexOf(' ') + 1);
+            String[] words = {"", "واحد|واحده|one", "اثنين|اثنان|اتنين|تنين|two", "ثلاثه|تلاته|ثلاث|تلات|three",
+                    "اربعه|اربع|four", "خمسه|خمس|five", "سته|ست|six", "سبعه|سبع|seven",
+                    "ثمانيه|تمانيه|ثمان|eight", "تسعه|تسع|nine", "عشره|عشر|ten"};
+            if (!spoken.isEmpty() && !Character.isDigit(spoken.charAt(0))) {
+                for (int n = 1; n < words.length; n++) if (spoken.matches(words[n])) return n;
+            }
+        }
         if (!value.matches("(?:#|رقم |number |no )\\s*[0-9]{1,2}")) return -1;
         return Integer.parseInt(value.replaceAll("[^0-9]", ""));
     }
@@ -61,10 +81,16 @@ final class LiveCommand {
     static List<LiveCommand> parse(String phrase) {
         List<LiveCommand> result = new ArrayList<>();
         if (phrase == null || phrase.length() > 1000) return result;
+        phrase = PREFACE.matcher(phrase.trim()).replaceFirst("").trim();
         Matcher typing = TYPE.matcher(phrase.trim());
         if (typing.matches()) {
             // Dictation is opaque. A "then" in the passage cannot become an action.
             result.add(new LiveCommand(Kind.TYPE, typing.group(1)));
+            return result;
+        }
+        Matcher search = SEARCH.matcher(phrase);
+        if (search.matches()) {
+            result.add(new LiveCommand(Kind.SEARCH, search.group(1)));
             return result;
         }
         Matcher site = WEBSITE.matcher(phrase.trim());
@@ -81,6 +107,21 @@ final class LiveCommand {
             } catch (IllegalArgumentException malformed) { /* no app fallback for invalid addresses */ }
             return result;
         }
+        String[] follow = FOLLOW.split(phrase, 2);
+        if (follow.length == 2) {
+            LiveCommand launch = one(fold(follow[0]));
+            if (launch.kind == Kind.OPEN && !launch.value.matches(".* (?:ثم|then|بعدين) .*")) {
+                List<LiveCommand> next = parse(follow[1]);
+                if (next.isEmpty() || next.size() > 9) return result;
+                for (LiveCommand c : next) {
+                    if (c.kind != Kind.MARK && c.kind != Kind.POINT && c.kind != Kind.TAP && c.kind != Kind.TYPE
+                            && c.kind != Kind.SEARCH && c.kind != Kind.SCROLL) return result;
+                }
+                result.add(launch);
+                result.addAll(next);
+                return result;
+            }
+        }
         String[] parts = fold(phrase).split("\\s+(?:ثم|وبعدين|بعدين|then|and then)\\s+", -1);
         if (parts.length > 10) return result;
         for (String part : parts) {
@@ -94,14 +135,14 @@ final class LiveCommand {
     }
 
     private static LiveCommand one(String part) {
-        if (part.matches("توقف|وقف|الغاء|الغي|stop|cancel|pause")) return new LiveCommand(Kind.CANCEL, "");
-        if (part.matches("انه الجلسه|انهاء الجلسه|اغلق المساعد|exit|end session")) return new LiveCommand(Kind.CLOSE, "");
+        if (part.matches("توقف|وقف|توقف الان|وقف الان|الغاء|الغي|بس|خلاص|stop|cancel|pause")) return new LiveCommand(Kind.CANCEL, "");
+        if (part.matches("انهي الجلسه|انه الجلسه|انهاء الجلسه|اغلق المساعد|اوقف الاستماع|وقف الاستماع|توقف عن الاستماع|exit|end session|stop listening")) return new LiveCommand(Kind.CLOSE, "");
         if (part.matches("رقم الازرار|اظهر الارقام|الارقام|رقم الشاشه|ارني الازرار|show numbers|numbers|number buttons"))
             return new LiveCommand(Kind.MARK, "");
         if (part.matches("اخف الارقام|اخفي الارقام|اخف العلامات|hide numbers|hide|clear marks"))
             return new LiveCommand(Kind.HIDE, "");
-        if (part.matches("رجوع|ارجع|للخلف|back|go back")) return new LiveCommand(Kind.BACK, "");
-        if (part.matches("الشاشه الرئيسيه|الرئيسيه|home|go home")) return new LiveCommand(Kind.HOME, "");
+        if (part.matches("رجوع|ارجع|للخلف|ارجع للخلف|ارجع لورا|ارجع خطوه|back|go back")) return new LiveCommand(Kind.BACK, "");
+        if (part.matches("الشاشه الرئيسيه|الرئيسيه|ارجع للشاشه الرئيسيه|روح علي الرئيسيه|home|go home")) return new LiveCommand(Kind.HOME, "");
         if (part.matches("انزل|للاسفل|مرر (الي )?(الاسفل|للاسفل|لتحت)|scroll down|page down"))
             return new LiveCommand(Kind.SCROLL, "down");
         if (part.matches("اصعد|للاعلي|اطلع|مرر (الي )?(الاعلي|للاعلي|لفوق)|scroll up|page up"))
@@ -119,6 +160,19 @@ final class LiveCommand {
         String f = fold(label);
         if (OPERATOR.matcher(f).matches()) f = f.substring(2);
         switch (f) {
+            case "صفر": case "zero": return "0";
+            case "واحد": case "one": return "1";
+            case "اثنين": case "اتنين": case "تنين": case "two": return "2";
+            case "ثلاثه": case "تلاته": case "three": return "3";
+            case "اربعه": case "four": return "4";
+            case "خمسه": case "five": return "5";
+            case "سته": case "six": return "6";
+            case "سبعه": case "seven": return "7";
+            case "ثمانيه": case "تمانيه": case "eight": return "8";
+            case "تسعه": case "nine": return "9";
+            case "بحث": case "البحث": case "ابحث": case "search": case "search here": return "search";
+            case "محادثه جديده": case "دردشه جديده": case "new chat": case "new conversation": return "new chat";
+            case "كتابه رساله": case "انشاء رساله": case "compose": case "compose email": return "compose";
             case "plus": case "جمع": case "زائد": return "+";
             case "minus": case "ناقص": case "طرح": case "−": return "-";
             case "ضرب": case "في": case "multiply": case "times": case "*": case "×": return "×";

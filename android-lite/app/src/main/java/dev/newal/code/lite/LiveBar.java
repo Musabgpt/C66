@@ -158,6 +158,13 @@ final class LiveBar {
                 : guide.t("أمر صوتي، اضغط مطولًا لثلاثة أوامر", "Voice command, hold for three turns"));
     }
 
+    void dialogue(String phase, boolean active) {
+        mic.setBackground(shape(active ? 0xffffcbab : MINT, 16));
+        mic.setTextSize(guide.ar ? 13 : 11);
+        mic.setText(phase);
+        mic.setContentDescription(phase + guide.t("، اضغط لإيقاف الصوت", ", tap to stop voice"));
+    }
+
     private void move() {
         if (editing()) return;
         bottom = !bottom;

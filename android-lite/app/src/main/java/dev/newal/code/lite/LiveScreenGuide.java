@@ -47,6 +47,8 @@ final class LiveScreenGuide {
     private LiveWindow marked;
     private LiveWindow.Button pointed, expectedClick;
     private SpeechRecognizer mic;
+    private LiveDialogue dialogue;
+    private boolean acceptingSpeech;
     private int remainingVoiceTurns;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { service.endGuide(); }
@@ -60,6 +62,50 @@ final class LiveScreenGuide {
     }
 
     String t(String arabic, String english) { return ar ? arabic : english; }
+
+    boolean available() { return !closed && LiveWindow.unlocked(service); }
+
+    void startDialogue(LiveVoiceService owner) {
+        if (dialogue != null && dialogue.owner == owner) return;
+        stop();
+        dialogue = new LiveDialogue(owner, this, bar);
+        dialogue.start();
+    }
+
+    void voiceServiceStopped(LiveVoiceService owner) {
+        if (dialogue != null && dialogue.owner == owner) {
+            dialogue.close();
+            dialogue = null;
+            stop();
+        }
+    }
+
+    private void leaveDialogue() {
+        dialogueHistory.clear();
+        if (dialogue == null) return;
+        LiveDialogue former = dialogue;
+        dialogue = null;
+        former.close();
+        former.owner.finishSession();
+    }
+
+    void heard(String text) {
+        if (dialogue == null || !available()) return;
+        acceptingSpeech = true;
+        try {
+            String folded = LiveCommand.fold(text);
+            if (folded.matches("ارشدني .+|guide me .+")) {
+                submit(text.replaceFirst("(?i)^(?:[اأ]رشدني|guide me)\\s+", ""), true);
+            } else submit(text, false);
+        } finally { acceptingSpeech = false; }
+    }
+
+    private void result(String status, String spoken) {
+        bar.setStatus(status);
+        if (dialogue != null) dialogue.reply(spoken);
+    }
+
+    private void result(String message) { result(message, message); }
 
     void show() {
         if (!LiveWindow.unlocked(service)) throw new IllegalStateException("Display locked");
@@ -91,6 +137,7 @@ final class LiveScreenGuide {
         revision++;
         ui.removeCallbacksAndMessages(null);
         endMic();
+        leaveDialogue();
         reader.shutdownNow();
         adviser.shutdownNow();
         if (registered) service.unregisterReceiver(screenOff);
@@ -201,6 +248,7 @@ final class LiveScreenGuide {
     }
 
     void beginEdit() {
+        if (!acceptingSpeech) leaveDialogue();
         keepAlive();
         revision++;
         remainingVoiceTurns = 0;
@@ -210,6 +258,7 @@ final class LiveScreenGuide {
     }
 
     void stop() {
+        leaveDialogue();
         beginEdit();
         bar.editing(false);
         clearMarks();
@@ -243,7 +292,10 @@ final class LiveScreenGuide {
             return;
         }
         if (plan.isEmpty() || plan.get(0).kind == LiveCommand.Kind.HELP) {
-            bar.setStatus(t("جرّب «أين زر البحث» أو «اضغط رقم ٣» أو استخدم «أرشدني»",
+            String greeting = ar ? QuickPhoneActions.conversationalReply(text) : null;
+            if (greeting != null) result(greeting);
+            else if (dialogue != null && !plan.isEmpty()) converse(token, text);
+            else result(t("جرّب «أين زر البحث» أو «اضغط رقم ٣» أو استخدم «أرشدني»",
                     "Try “find search”, “tap number 3” or Guide me"));
             return;
         }
@@ -251,23 +303,20 @@ final class LiveScreenGuide {
         switch (cmd.kind) {
             case CANCEL: stop(); return;
             case CLOSE: service.endGuide(); return;
-            case HIDE: clearMarks(); bar.setStatus(t("أخفيت الأرقام", "Numbers hidden")); return;
+            case HIDE: clearMarks(); result(t("أخفيت الأرقام", "Numbers hidden")); return;
             case WEB:
                 clearMarks();
                 visit(token, cmd.value);
                 return;
             case OPEN:
                 clearMarks();
-                try {
-                    QuickPhoneActions.ActionResult r = QuickPhoneActions.openAppByName(service, cmd.value);
-                    bar.setStatus(r.handled ? t("فتحت ", "Opened ") + cmd.value : t("لم أجد التطبيق", "App not found"));
-                } catch (RuntimeException unavailable) { bar.setStatus(t("تعذّر فتح التطبيق", "Could not open app")); }
+                launch(token, plan);
                 return;
             case HOME: case BACK:
                 clearMarks();
                 boolean ok = service.performGlobalAction(cmd.kind == LiveCommand.Kind.HOME ?
                         AccessibilityService.GLOBAL_ACTION_HOME : AccessibilityService.GLOBAL_ACTION_BACK);
-                bar.setStatus(ok ? t("تم الانتقال", "Navigated") : t("تعذّر الانتقال", "Navigation unavailable"));
+                result(ok ? t("تم الانتقال", "Navigated") : t("تعذّر الانتقال", "Navigation unavailable"));
                 return;
             default: break;
         }
@@ -281,6 +330,128 @@ final class LiveScreenGuide {
     }
 
     private interface UseWindow { void run(LiveWindow screen); }
+
+    private final List<JSONObject> dialogueHistory = new ArrayList<>();
+
+    private void converse(int token, String question) {
+        bar.setStatus(t("أفكّر… قل «توقف» للمقاطعة", "Thinking… say “stop” to interrupt"));
+        JSONArray prior = new JSONArray(dialogueHistory);
+        adviser.execute(() -> {
+            if (!valid(token)) return;
+            try {
+                JSONObject body = new JSONObject().put("question", question).put("language", ar ? "ar" : "en")
+                        .put("prior", prior);
+                String reply = FloatingAssistantService.localRequest(service, "POST", "/api/assistant/live-answer",
+                        body, 35000).getString("answer");
+                JSONObject pair = new JSONObject().put("question", question).put("answer", reply);
+                ui.post(() -> {
+                    if (!valid(token) || dialogue == null) return;
+                    if (dialogueHistory.size() >= 4) dialogueHistory.remove(0);
+                    dialogueHistory.add(pair);
+                    result(reply);
+                });
+            } catch (Exception failure) {
+                ui.post(() -> { if (valid(token)) fail(t("تعذّر الرد. أوامر الهاتف متاحة", "No reply. Phone commands still work.")); });
+            }
+        });
+    }
+
+    private void launch(int token, List<LiveCommand> plan) {
+        String label = plan.get(0).value;
+        bar.setStatus(t("أفتح ", "Opening ") + label);
+        reader.execute(() -> {
+            if (!valid(token)) return;
+            Intent found;
+            try { found = LiveApps.resolve(service, label); }
+            catch (RuntimeException missing) { found = null; }
+            final Intent intent = found;
+            ui.post(() -> {
+                if (!valid(token) || !available()) return;
+                if (intent == null || intent.getComponent() == null) {
+                    fail(t("لم أجد تطبيقًا مطابقًا. قل اسمه كاملًا", "No unique app match. Say its full name."));
+                    return;
+                }
+                try {
+                    service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    waitForApp(token, plan, intent.getComponent().getPackageName(), 0);
+                } catch (RuntimeException blocked) { fail(t("تعذّر فتح التطبيق", "Could not open app")); }
+            });
+        });
+    }
+
+    private void waitForApp(int token, List<LiveCommand> plan, String pkg, int round) {
+        ui.postDelayed(() -> {
+            if (!valid(token)) return;
+            reader.execute(() -> {
+                if (!valid(token)) return;
+                String visible;
+                try { visible = LiveWindow.foreground(service); } catch (RuntimeException gone) { visible = ""; }
+                boolean arrived = pkg.equals(visible);
+                ui.post(() -> {
+                    if (!valid(token)) return;
+                    if (!arrived) {
+                        if (round < 24) waitForApp(token, plan, pkg, round + 1);
+                        else fail(t("لم أتأكد من ظهور التطبيق. أوقفت الخطوات", "App not verified. Steps stopped."));
+                        return;
+                    }
+                    if (plan.size() == 1) {
+                        String opened = t("فتحت ", "Opened ") + plan.get(0).value;
+                        result(opened + " · " + (SystemClock.elapsedRealtime() - started) + t(" مللي ثانية", " ms"), opened);
+                    } else waitForControls(token, plan, pkg, 0);
+                });
+            });
+        }, round == 0 ? 105 : Math.min(240, 70 + round * 25));
+    }
+
+    private void waitForControls(int token, List<LiveCommand> plan, String pkg, int round) {
+        ui.postDelayed(() -> {
+            if (!valid(token)) return;
+            inspect(token, view -> {
+                if (!pkg.equals(view.pkg)) { fail(t("تغيّر التطبيق. توقفت", "App changed. Stopped.")); return; }
+                LiveCommand next = plan.get(1);
+                boolean ready = next.kind == LiveCommand.Kind.SEARCH ? view.hasSearchField() || view.searchButton() >= 0
+                        : next.kind == LiveCommand.Kind.TYPE ? view.hasInput()
+                        : next.kind == LiveCommand.Kind.TAP || next.kind == LiveCommand.Kind.POINT
+                        ? LiveCommand.match(view.labels, view.symbols, next.value, next.kind == LiveCommand.Kind.POINT) >= 0
+                        : !view.buttons.isEmpty();
+                if (!ready && round < 12) { waitForControls(token, plan, pkg, round + 1); return; }
+                executing = true;
+                step(token, plan, 1, view.windowId, null, null);
+            });
+        }, round == 0 ? 110 : 195);
+    }
+
+    private void startSearch(int token, LiveWindow screen, String query) {
+        executing = false;
+        expectedClick = null;
+        if (screen.hasSearchField()) { enterSearch(token, screen, query); return; }
+        int at = screen.searchButton();
+        if (at < 0) {
+            showNumbers(screen);
+            fail(t("لم أجد زر بحث واحدًا. اختر رقمه", "No unique search button. Choose its number."));
+            return;
+        }
+        if (!screen.click(screen.buttons.get(at))) { fail(t("تغيّر زر البحث", "Search button changed")); return; }
+        bar.setStatus(t("أنتظر حقل البحث…", "Waiting for search…"));
+        waitForSearch(token, screen.pkg, query, 0);
+    }
+
+    private void waitForSearch(int token, String pkg, String query, int round) {
+        ui.postDelayed(() -> {
+            if (!valid(token)) return;
+            inspect(token, view -> {
+                if (!pkg.equals(view.pkg)) { fail(t("تغيّر التطبيق، لم أكتب شيئًا", "App changed, nothing typed.")); return; }
+                if (view.hasSearchField()) enterSearch(token, view, query);
+                else if (round < 10) waitForSearch(token, pkg, query, round + 1);
+                else fail(t("لم أجد حقل بحث واضحًا", "Could not identify the search field"));
+            });
+        }, 165);
+    }
+
+    private void enterSearch(int token, LiveWindow screen, String query) {
+        if (!screen.enterSearch(query)) { fail(t("حقل البحث غير فارغ أو غير متاح", "Search field unavailable or not empty")); return; }
+        ui.postDelayed(() -> verifyText(token, screen, query, 0), 100);
+    }
 
     private void visit(int token, String address) {
         bar.setStatus(t("أتحقق من العنوان…", "Checking address…"));
@@ -312,7 +483,7 @@ final class LiveScreenGuide {
                 String host = browser.livePageHost(page);
                 if (host != null) {
                     if (host.isEmpty()) fail(t("تعذّر تأكيد فتح الصفحة", "Could not verify the page"));
-                    else bar.setStatus(t("ظهرت الصفحة · ", "Page visible · ") + host);
+                    else result(t("ظهرت الصفحة · ", "Page visible · ") + host);
                     return;
                 }
             }
@@ -332,7 +503,7 @@ final class LiveScreenGuide {
             ui.post(() -> {
                 if (!valid(token)) return;
                 if (found) {
-                    bar.setStatus(t("تأكدت من ظهور النص", "Text verified in the field"));
+                    result(t("تأكدت من ظهور النص", "Text verified in the field"));
                 } else if (round < 4) {
                     ui.postDelayed(() -> verifyText(token, screen, text, round + 1), 175);
                 } else {
@@ -360,7 +531,7 @@ final class LiveScreenGuide {
         remainingVoiceTurns = 0;
         executing = false;
         expectedClick = null;
-        bar.setStatus(message);
+        result(message);
     }
 
     private void step(int token, List<LiveCommand> plan, int index, int windowId,
@@ -374,7 +545,12 @@ final class LiveScreenGuide {
             if (c.kind == LiveCommand.Kind.MARK) {
                 executing = false;
                 showNumbers(screen);
+                if (dialogue != null) dialogue.reply(t("عدد الأزرار ", "Buttons found ") + screen.buttons.size());
                 resumeVoice(token, screen);
+                return;
+            }
+            if (c.kind == LiveCommand.Kind.SEARCH) {
+                startSearch(token, screen, c.value);
                 return;
             }
             if (c.kind == LiveCommand.Kind.SCROLL) {
@@ -437,7 +613,7 @@ final class LiveScreenGuide {
                     String count = plan.size() == 1 ? (c.kind == LiveCommand.Kind.TAP
                             ? t("أرسلت النقرة · ", "Tap sent · ") : t("طلبت التمرير · ", "Scroll sent · "))
                             : plan.size() + t(" خطوات · ", " steps · ");
-                    bar.setStatus(count + elapsed + t(" مللي ثانية", " ms"));
+                    result(count + elapsed + t(" مللي ثانية", " ms"), t("تم", "Done"));
                     ui.postDelayed(() -> { if (valid(token)) clearMarks(); }, 780);
                 }
                 resumeVoice(token, screen);
@@ -446,7 +622,8 @@ final class LiveScreenGuide {
     }
 
     private void lastPointStatus(int at) {
-        bar.setStatus(t("هذا هو الزر ", "Here is button ") + (at + 1) + t(" · قل «اضغط عليه»", " · say “tap it”"));
+        result(t("هذا هو الزر ", "Here is button ") + (at + 1) + t(" · قل «اضغط عليه»", " · say “tap it”"),
+                t("الزر رقم ", "Button number ") + (at + 1));
     }
 
     private void advise(int token, String question, LiveWindow snapshot) {
@@ -455,8 +632,9 @@ final class LiveScreenGuide {
         if (local >= 0 && snapshot.current()) {
             LiveWindow.Button button = snapshot.buttons.get(local);
             highlight(snapshot, local);
-            bar.setStatus(t("على الهاتف · ", "On device · ") + button.label + " · "
-                    + (SystemClock.elapsedRealtime() - started) + t(" مللي ثانية", " ms"));
+            result(t("على الهاتف · ", "On device · ") + button.label + " · "
+                    + (SystemClock.elapsedRealtime() - started) + t(" مللي ثانية", " ms"),
+                    t("الزر رقم ", "Button number ") + (local + 1));
             return;
         }
         adviser.execute(() -> {
@@ -475,7 +653,7 @@ final class LiveScreenGuide {
                         int current = fresh.locate(snapshot.buttons.get(chosen));
                         if (current < 0) { fail(t("تغيّرت الشاشة، اسأل مجددًا", "Screen changed. Ask again.")); return; }
                         highlight(fresh, current);
-                        bar.setStatus(t("إرشاد النموذج · ", "Model · ") + explanation);
+                        result(t("إرشاد النموذج · ", "Model · ") + explanation, t("الزر رقم ", "Button number ") + (current + 1));
                     });
                 });
             } catch (Exception e) {
@@ -497,6 +675,7 @@ final class LiveScreenGuide {
     }
 
     void voice(int turns) {
+        if (dialogue != null) { stop(); return; }
         if (mic != null || remainingVoiceTurns > 0) { stop(); return; }
         if (turns < 1 || turns > 3 || !LiveWindow.unlocked(service)) return;
         bar.editing(false);

@@ -39,6 +39,11 @@
       select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
       morning: "صباح الخير", evening: "مساء الخير", hello_sub: "ماذا أنجز لك اليوم؟",
       live: "مباشر", live_title: "التحكم المباشر", live_begin: "ابدأ الجلسة",
+      live_voice: "ابدأ المحادثة الصوتية", live_manual: "افتح الشريط فقط",
+      live_explain: "تكلّم بعد ظهور «يستمع». يردّ المساعد ويستمع مجددًا عبر خدمة النطق، حتى بعد فتح تطبيق آخر. قل «أوقف الاستماع» لإنهاء الجلسة.",
+      live_example: "جرّب «افتح واتساب وابحث عن سارة» أو «افتح الحاسبة ثم اضغط سبعة».",
+      live_share: "تعمل الأوامر المباشرة على الهاتف. تذهب الأسئلة الأخرى وآخر ٤ أسئلة وأجوبتها إلى نموذجك. قد يشارك «أرشدني» أسماء الأزرار معه.",
+      live_mic: "تحقق من إذن الميكروفون وخدمة التعرّف على الكلام في الهاتف.",
       live_intro: "المس سطر الحالة لنقل الشريط بين أعلى الشاشة وأسفلها.",
       live_mark: "اضغط 123 لترقيم الأزرار، ثم جرّب «اضغط رقم ٣».",
       live_point: "جرّب «افتح الحاسبة» ثم «أين زر الجمع؟» ثم «اضغط عليه».",
@@ -121,6 +126,11 @@
       select_part: "Tap a part of the preview to ask about it", selected_part: "Selected area", ask_part: "Explain what I marked inside the circle.",
       morning: "Good morning", evening: "Good evening", hello_sub: "What can I get done for you today?",
       live: "Live", live_title: "Live controls", live_begin: "Start session",
+      live_voice: "Start hands-free", live_manual: "Open controls only",
+      live_explain: "Speak when you see Listening. After each reply, the speech service listens again, even in another app. Say “stop listening” to end.",
+      live_example: "Try “open WhatsApp and search for Sara” or “open calculator then tap 7”.",
+      live_share: "Direct commands run on this phone. Other questions and up to four recent exchanges go to your model. Guide me may share button labels.",
+      live_mic: "Check microphone access and speech recognition on your phone.",
       live_intro: "A control bar appears over your apps. Tap its status to move it between the top and bottom of your screen.",
       live_mark: "Tap 123 to number buttons and try “tap number 3”. Hold Voice for up to three consecutive commands in the same window.",
       live_point: "Try “open calculator”, then “where is plus?”. When the highlight appears, tap Voice again and say “tap it”.",
@@ -1005,14 +1015,15 @@
 
   function openLive() {
     var pane = el("div", "live-intro"), steps = el("ol"), start = el("button", "", t("live_begin"));
-    ["live_mark", "live_point", "live_web", "live_end"].forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
+    var handsFree = !!phone.startLiveVoice;
+    var examples = handsFree ? ["live_example", "live_mark", "live_end"] : ["live_mark", "live_point", "live_web", "live_end"];
+    examples.forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
     start.type = "button";
-    start.onclick = function () {
-      try { if (phone.startScreenGuide(S.lang === "ar")) return closeSheet(); } catch (_) {}
+    function showDisabled() {
       if (!pane.querySelector('[role="alert"]')) {
         var note = el("p", "", t("live_unavailable"));
         note.setAttribute("role", "alert");
-        pane.insertBefore(note, start);
+        pane.insertBefore(note, controls || start);
       }
       if (phone.openAccessibilitySettings) {
         start.textContent = t("enable");
@@ -1021,8 +1032,28 @@
           closeSheet();
         };
       }
+    }
+    start.onclick = function () {
+      try { if (phone.startScreenGuide(S.lang === "ar")) return closeSheet(); } catch (_) {}
+      showDisabled();
     };
-    pane.append(el("p", "", t("live_intro")), steps, el("p", "live-note", t("live_note")), start);
+    pane.append(el("p", "", t(handsFree ? "live_explain" : "live_intro")), steps, el("p", "live-note", t(handsFree ? "live_share" : "live_note")));
+    if (handsFree) {
+      start.textContent = t("live_manual");
+      var controls = el("div", "live-options"), voice = el("button", "live-voice", t("live_voice"));
+      voice.type = "button";
+      voice.onclick = function () {
+        try { if (phone.startLiveVoice(S.lang === "ar")) return closeSheet(); } catch (_) {}
+        var st = phoneStatus();
+        if (st && !st.accessibility) return showDisabled();
+        var warn = pane.querySelector('[role="alert"]') || el("p", "live-note");
+        warn.setAttribute("role", "alert");
+        warn.textContent = t("live_mic");
+        pane.insertBefore(warn, controls);
+      };
+      controls.append(voice, start);
+      pane.appendChild(controls);
+    } else pane.appendChild(start);
     openSheet(t("live_title")).appendChild(pane);
   }
 

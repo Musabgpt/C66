@@ -65,11 +65,12 @@ public class PhoneControlService extends AccessibilityService {
         endGuide();
     }
 
-    void showGuide(boolean arabic) {
-        if (guide != null) return;
+    LiveScreenGuide showGuide(boolean arabic) {
+        if (guide != null) return guide;
         guide = new LiveScreenGuide(this, arabic);
         try {
             guide.show();
+            return guide;
         } catch (RuntimeException e) {
             endGuide();
             throw e;

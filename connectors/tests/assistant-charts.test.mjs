@@ -43,6 +43,26 @@ test('Live is phone-only and begins only after an explicit start, including the 
   }
 });
 
+test('hands-free voice needs an explicit tap, retains manual mode and handles unavailable access', async t => {
+  for (const enabled of [false, true]) {
+    const w = page(t), d = w.document, calls = [];
+    w.NewAlPhone = {startScreenGuide: () => { calls.push('manual'); return true; },
+      startLiveVoice: ar => { calls.push(ar); return enabled; }, status: () => JSON.stringify({accessibility: enabled}),
+      openAccessibilitySettings: () => calls.push('settings')};
+    w.EventSource = class {};
+    w.fetch = async path => ({ok: true, json: async () => path === '/api/state' ? {settings: {lang: 'ar'}} : {}});
+    w.eval(source('assistant.js'));
+    await tick(); await tick();
+    d.querySelector('#live-start').click();
+    assert.deepEqual(calls, []);
+    assert.match(d.querySelector('.live-intro').textContent, /أوقف الاستماع/);
+    d.querySelector('.live-voice').click();
+    assert.deepEqual(calls, [true]);
+    assert.equal(d.querySelector('#sheet').hidden, enabled);
+    if (!enabled) assert.ok(d.querySelector('.live-intro [role=alert]'));
+  }
+});
+
 test('line gaps, exact values, category selection and quoted titles', t => {
   const w = page(t);
   const fig = w.MusabCharts.figure(chart, 'ar');

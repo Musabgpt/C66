@@ -64,6 +64,23 @@ class LiveGuideTests(unittest.TestCase):
                 self.guide(dict(self.body, labels=labels))
         self.client.chat.assert_not_called()
 
+    def test_spoken_followups_never_execute_actions_or_include_screen_data(self):
+        from . import assistant
+        self.result.content = "Paris."
+        body = {"question": "And its capital?", "prior": [{"question": "Name a country", "answer": "France"}],
+                "labels": ["private button text"]}
+        self.assertEqual(assistant.live_answer(body), {"answer": "Paris."})
+        args, options = self.client.chat.call_args
+        self.assertIsNone(options["tools"])
+        self.assertEqual([m["role"] for m in args[0]], ["system", "user", "assistant", "user"])
+        self.assertNotIn("private button text", str(args))
+        self.result.tool_calls = [{"name": "phone"}]
+        with self.assertRaises(tools.ToolError):
+            assistant.live_answer(body)
+        for bad in (None, {}, {"question": "x", "prior": [None]}, dict(body, prior=body["prior"] * 5)):
+            with self.assertRaises(tools.ToolError):
+                assistant.live_answer(bad)
+
 
 class PublicGuideTests(unittest.TestCase):
     def setUp(self):

@@ -74,6 +74,8 @@ final class QuickPhoneActions {
         KNOWN_APPS.put("واتس اب", new String[] {"com.whatsapp", "com.whatsapp.w4b"});
         KNOWN_APPS.put("واتس", new String[] {"com.whatsapp", "com.whatsapp.w4b"});
         KNOWN_APPS.put("whatsapp", new String[] {"com.whatsapp", "com.whatsapp.w4b"});
+        for (String alias : new String[]{"واتس اب مسنجر", "واتس اب العادي", "واتس اب ماسنجر", "وتساب", "وتس اب", "whats app"})
+            KNOWN_APPS.put(alias, KNOWN_APPS.get("whatsapp"));
         KNOWN_APPS.put("واتساب الاعمال", new String[] {"com.whatsapp.w4b", "com.whatsapp"});
         KNOWN_APPS.put("واتساب بيزنس", new String[] {"com.whatsapp.w4b", "com.whatsapp"});
         KNOWN_APPS.put("يوتيوب", new String[] {"com.google.android.youtube"});
@@ -122,6 +124,10 @@ final class QuickPhoneActions {
         KNOWN_APPS.put("انستا", new String[] {"com.instagram.android"});
         KNOWN_APPS.put("instagram", new String[] {"com.instagram.android"});
         KNOWN_APPS.put("فيسبوك", new String[] {"com.facebook.katana", "com.facebook.lite"});
+        KNOWN_APPS.put("فيس", KNOWN_APPS.get("فيسبوك"));
+        KNOWN_APPS.put("فيسبوك لايت", new String[]{"com.facebook.lite"});
+        KNOWN_APPS.put("facebook lite", new String[]{"com.facebook.lite"});
+        KNOWN_APPS.put("ماسنجر فيسبوك", new String[]{"com.facebook.orca"});
         KNOWN_APPS.put("فيس بوك", new String[] {"com.facebook.katana", "com.facebook.lite"});
         KNOWN_APPS.put("facebook", new String[] {"com.facebook.katana", "com.facebook.lite"});
         KNOWN_APPS.put("ماسنجر", new String[] {"com.facebook.orca"});
@@ -134,6 +140,26 @@ final class QuickPhoneActions {
         KNOWN_APPS.put("جوجل", new String[] {"com.google.android.googlequicksearchbox"});
         KNOWN_APPS.put("ملاحظات", new String[] {"com.samsung.android.app.notes", "com.google.android.keep"});
         KNOWN_APPS.put("الملاحظات", new String[] {"com.samsung.android.app.notes", "com.google.android.keep"});
+        for (String name : new String[]{"email", "mail", "gmail", "جي ميل", "جيميل", "ايميل", "بريد", "البريد الالكتروني"})
+            KNOWN_APPS.put(name, new String[]{"com.google.android.gm", "com.samsung.android.email.provider", "com.microsoft.office.outlook"});
+        for (String name : new String[]{"sms", "messages", "text messages", "رسايل", "الرسايل", "رسائل جوجل"})
+            KNOWN_APPS.put(name, KNOWN_APPS.get("الرسائل"));
+        KNOWN_APPS.put("رسائل سامسونج", new String[]{"com.samsung.android.messaging"});
+        for (String name : new String[]{"chatgpt", "chat gpt", "شات جي بي تي", "تشات جي بي تي", "شات جي بيتي", "شات جبت", "شات جيبتي"})
+            KNOWN_APPS.put(name, new String[]{"com.openai.chatgpt"});
+        for (String name : new String[]{"جيميني", "جيميناي", "جيمناي", "جمني", "gemini"})
+            KNOWN_APPS.put(name, new String[]{"com.google.android.apps.bard"});
+        for (String name : new String[]{"كلود", "claude"}) KNOWN_APPS.put(name, new String[]{"com.anthropic.claude"});
+        for (String name : new String[]{"ديب سيك", "deepseek", "deep seek"}) KNOWN_APPS.put(name, new String[]{"com.deepseek.chat"});
+        for (String name : new String[]{"كروم", "جوجل كروم", "متصفح", "المتصفح", "chrome", "browser"})
+            KNOWN_APPS.put(name, new String[]{"com.android.chrome", "com.sec.android.app.sbrowser"});
+    }
+
+    static String[] packagesFor(String label) {
+        String key = TextFold.fold(label);
+        String[] found = KNOWN_APPS.get(key);
+        if (found == null) found = KNOWN_APPS.get(key.startsWith("ال") ? key.substring(2) : "ال" + key);
+        return found == null ? new String[0] : found.clone();
     }
 
     static String cleanPunctuation(String phrase) {

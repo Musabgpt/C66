@@ -31,6 +31,26 @@ public class LiveCommandTest {
         assertEquals(-1, LiveCommand.match(labels, "", true));
     }
 
+    @Test public void voiceCanSwitchAppsAndSearchButNeverTreatDictationAsAnotherCommand() {
+        List<LiveCommand> tasks = LiveCommand.parse("يا مصعب، افتح لي واتساب وابحث عن سارة");
+        assertEquals(2, tasks.size());
+        assertEquals(LiveCommand.Kind.OPEN, tasks.get(0).kind);
+        assertEquals("واتساب", tasks.get(0).value);
+        assertEquals(LiveCommand.Kind.SEARCH, tasks.get(1).kind);
+        assertEquals("سارة", tasks.get(1).value);
+        List<LiveCommand> typed = LiveCommand.parse("Open ChatGPT and type New York then tap send");
+        assertEquals(2, typed.size());
+        assertEquals("New York then tap send", typed.get(1).value);
+        assertEquals("خطة ثم افتح بريد", LiveCommand.parse("ابحث عن خطة ثم افتح بريد").get(0).value);
+        assertEquals("7", LiveCommand.key(LiveCommand.parse("افتح الحاسبة ثم اضغط سبعة").get(1).value));
+        assertEquals(3, LiveCommand.number("رقم تلاتة"));
+        assertEquals(LiveCommand.Kind.CLOSE, LiveCommand.parse("يا مصعب أوقف الاستماع").get(0).kind);
+        assertTrue(LiveCommand.isSearch("com.example:id/search_bar"));
+        assertTrue(LiveCommand.isSearch("البحث في البريد"));
+        assertFalse(LiveCommand.isSearch("research"));
+        assertFalse(LiveCommand.isSearch("searchable"));
+    }
+
     @Test public void explicitBrowserRequestsKeepPathCaseAndCannotBecomeAppCommands() {
         LiveCommand site = LiveCommand.parse("افتح موقع example.org/Books?Q=Alef").get(0);
         assertEquals(LiveCommand.Kind.WEB, site.kind);

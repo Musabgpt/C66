@@ -124,6 +124,10 @@
 
         <!-- The screen, taps and typing for the agent's phone tool, when the user turns it on in Accessibility. -->
         <service
+            android:name=".LiveVoiceService"
+            android:foregroundServiceType="microphone"
+            android:exported="false" />
+        <service
             android:name=".PhoneControlService"
             android:exported="true"
             android:label="@string/a11y_label"

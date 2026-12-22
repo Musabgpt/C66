@@ -46,6 +46,10 @@ final class LiveWindow {
     final List<String> symbols = new ArrayList<>();
     private final PhoneControlService service;
     private AccessibilityNodeInfo field, scroll;
+    private AccessibilityNodeInfo singleField;
+    private AccessibilityNodeInfo searchField;
+    private int searchFields;
+    private int editableCount;
     private int visited;
     private boolean privateField;
 
@@ -91,6 +95,11 @@ final class LiveWindow {
         return win.privateField ? null : win;
     }
 
+    static String foreground(PhoneControlService s) {
+        AccessibilityNodeInfo root = application(s);
+        return root == null ? "" : String.valueOf(root.getPackageName());
+    }
+
     boolean current() {
         AccessibilityNodeInfo root = application(service);
         return root != null && root.getWindowId() == windowId && pkg.contentEquals(root.getPackageName());
@@ -120,7 +129,13 @@ final class LiveWindow {
                 privateField = true;
                 return;
             }
-            if (n.isEnabled() && n.isEditable() && n.isFocused()) field = n;
+            if (n.isEnabled() && n.isEditable()) {
+                editableCount++;
+                singleField = n;
+                if (n.isFocused()) field = n;
+                String purpose = LiveCommand.fold(n.getHintText() + " " + n.getViewIdResourceName() + " " + n.getContentDescription());
+                if (LiveCommand.isSearch(purpose)) { searchField = n; searchFields++; }
+            }
             if (n.isScrollable() && n.isEnabled() && scroll == null) scroll = n;
             if (n.isEnabled() && n.isClickable() && !n.isEditable() && buttons.size() < MAX_BUTTONS) {
                 String label = name(n);
@@ -149,7 +164,37 @@ final class LiveWindow {
         return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
+    int searchButton() {
+        int index = -1;
+        for (int i = 0; i < buttons.size(); i++) {
+            Button candidate = buttons.get(i);
+            if (LiveCommand.review(candidate.label) || LiveCommand.review(candidate.id)) continue;
+            if (LiveCommand.isSearch(candidate.label) || LiveCommand.isSearch(candidate.id)) {
+                if (index >= 0) return -2;
+                index = i;
+            }
+        }
+        return index;
+    }
+
+    boolean hasSearchField() { return searchFields == 1; }
+    boolean hasInput() { return field != null || editableCount == 1; }
+
+    boolean enterSearch(String text) {
+        if (!hasSearchField()) return false;
+        field = searchField;
+        if (!field.isFocused() && (!current() || !field.refresh() || sensitive(field)
+                || !field.performAction(AccessibilityNodeInfo.ACTION_FOCUS))) return false;
+        return type(text);
+    }
+
     boolean type(String text) {
+        if (field == null && editableCount == 1 && current() && singleField.refresh()
+                && !sensitive(singleField) && singleField.isVisibleToUser() && singleField.isEditable()
+                && singleField.isEnabled() && (singleField.isShowingHintText()
+                || singleField.getText() == null || singleField.getText().length() == 0)) {
+            if (singleField.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) field = singleField;
+        }
         if (field == null || !current() || !field.refresh() || !field.isVisibleToUser() || !field.isEnabled()
                 || !field.isFocused() || !field.isEditable() || sensitive(field)) return false;
         CharSequence old = field.getText();

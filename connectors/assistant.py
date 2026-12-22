@@ -414,6 +414,54 @@ def after_turn(agent, error=""):
 PAGES = ("accessibility", "notification_access", "notifications", "permissions")
 
 _guiding = threading.Lock()
+_speaking = threading.Lock()
+
+
+def live_answer(body):
+    """Short conversational answers, isolated from the command dispatcher and the user's other chats."""
+    from . import models
+    question = body.get("question") if isinstance(body, dict) else None
+    prior = body.get("prior", []) if isinstance(body, dict) else None
+    if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1000 or not isinstance(prior, list) or len(prior) > 4:
+        raise tools.ToolError("Invalid spoken request")
+    messages = [{"role": "system", "content": (
+        "You are MusabAI in a live voice conversation. Answer briefly in plain spoken "
+        + ("Arabic" if body.get("language") == "ar" else "English") +
+        ". No tools, no screen access, no actions in this answer. Never claim an action occurred or read commands "
+        "as if you performed them. For an unsupported action, suggest a short direct user command such as open "
+        "an app, search for a term, show numbers, tap number 3, type, scroll, go back, or ask Guide me. "
+        "Keep the answer to two sentences and under 400 characters. Do not include markup.")}]
+    for pair in prior:
+        if not isinstance(pair, dict):
+            raise tools.ToolError("Invalid conversation")
+        for key, role, size in (("question", "user", 1000), ("answer", "assistant", 450)):
+            value = pair.get(key)
+            if not isinstance(value, str) or not 1 <= len(value.strip()) <= size:
+                raise tools.ToolError("Invalid conversation")
+            messages.append({"role": role, "content": value})
+    messages.append({"role": "user", "content": question})
+    if not _speaking.acquire(blocking=False):
+        raise tools.ToolError("Another answer is in progress")
+    cancel = threading.Event()
+    deadline = threading.Timer(30, cancel.set)
+    deadline.daemon = True
+    deadline.start()
+    try:
+        client = models.connect(models.resolve(settings.user().get("model", "auto")))
+        response = client.chat(messages, tools=None, max_tokens=800, owner="live-voice", reasoning="off",
+                               cancel=cancel, recovery_budget=12)
+        answer = " ".join(str(response.content or "").split())
+        if cancel.is_set() or response.tool_calls or response.finish == "length" or not answer:
+            raise ValueError
+        if len(answer) > 450:
+            end = max(answer.rfind(symbol, 0, 449) for symbol in (".", "!", "?", "؟"))
+            answer = answer[:end + 1] if end > 80 else answer[:448].rsplit(" ", 1)[0] + "…"
+        return {"answer": answer}
+    except Exception as error:
+        raise tools.ToolError("Voice reply unavailable") from error
+    finally:
+        deadline.cancel()
+        _speaking.release()
 
 
 def guide_button(body):
@@ -482,6 +530,8 @@ def route(handler, method, path, body=None):
             handler._json(update(body))
         elif method == "GET" and path == "/api/assistant/development":
             handler._json(workflow_lab.report())
+        elif method == "POST" and path == "/api/assistant/live-answer":
+            handler._json(live_answer(body))
         elif method == "POST" and path == "/api/assistant/guide":
             try:
                 handler._json(guide_button(body))

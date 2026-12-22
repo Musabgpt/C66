@@ -109,6 +109,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .live-intro li::marker { font-weight: 700; color: var(--accent); }
 .live-intro .live-note { font-size: 14px; color: var(--muted); }
 .live-intro button { position: sticky; bottom: 0; width: 100%; background: var(--accent); color: var(--accent-text); border-radius: 16px; padding: 13px; font-weight: 700; }
+.live-options { display: grid; gap: 8px; position: sticky; bottom: 0; padding-top: 8px; background: var(--bg); }
+.live-options button { position: static; }
+.live-options button:last-child { background: var(--accent-soft); color: var(--accent); padding: 9px; }
 #hello-sub { margin: 3px 0; color: #d1eae5; font-size: 15px; }
 #browse { display: flex; gap: 2px; align-items: center; margin-top: 15px; background: #f7fffd; border-radius: 14px; color: #143535; }
 #address { min-width: 0; flex: 1; font-size: 14px; padding: 7px 13px; border: 0; outline: none; background: transparent; }
