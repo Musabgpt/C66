@@ -40,6 +40,22 @@ class ChartTests(unittest.TestCase):
                      "Bar chart: Test\nX,Y\nA,2" + local_requests._FILES + "an.xlsx"):
             self.assertIsNone(local_requests.parse(text))
 
+    def test_measured_development_report_does_not_contact_a_model(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1",
+                "NEWAL_PACKAGED_ENGINE": root}), patch.object(settings, "HOME", root), \
+                patch.object(settings, "SESSIONS", str(Path(root) / "sessions")), patch.object(assistant, "after_turn"):
+            events = []
+            runner = agent.Agent(session.Session(root, mode="full-auto"), emit=events.append, client=None,
+                                 agent_def={"tools": ["self_development"]})
+            self.addCleanup(runner.memory.close)
+            with patch.object(runner, "connect", side_effect=AssertionError("unexpected model startup")):
+                answer = runner.run("تقرير التطوير الذاتي")
+            receipts = [e for e in events if e["type"] == "tool_end" and e["name"] == "self_development"]
+            self.assertEqual(len(receipts), 1)
+            score = receipts[0]["meta"]["metrics"]
+            self.assertIn(f'{score["passed"]}/{score["total"]}', answer)
+            self.assertIn("مهارات الكتابة", answer)
+
     def test_real_dispatch_replays_exact_chart_and_respects_permission_denial(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"NEWAL_WORKFLOW_ENGINE": "1",
                 "NEWAL_PACKAGED_ENGINE": root}), patch.object(settings, "HOME", root), \

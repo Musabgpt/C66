@@ -36,14 +36,19 @@ public class PhoneControlService extends AccessibilityService {
     private final List<AccessibilityNodeInfo> items = new ArrayList<>();
     private final List<Rect> places = new ArrayList<>();
 
+    LiveCalibration calibration;
+
     @Override
     protected void onServiceConnected() {
+        if (calibration != null) calibration.close();
+        calibration = new LiveCalibration(this);
         on = this;
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         endGuide();
+        if (calibration != null) calibration.close();
         on = null;
         return super.onUnbind(intent);
     }
@@ -51,6 +56,7 @@ public class PhoneControlService extends AccessibilityService {
     @Override
     public void onDestroy() {
         endGuide();
+        if (calibration != null) calibration.close();
         on = null;
         super.onDestroy();
     }

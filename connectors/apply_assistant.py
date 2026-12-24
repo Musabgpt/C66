@@ -138,7 +138,7 @@ def apply_local_requests(package):
         "agent.py": [
             ('                names = [n for n in names if n in tools.SMALL_SET]',
              '                from . import lean\n'
-             '                local_tools = ("data_chart", "text_skill", "clawhub_text") if lean.assistant() else ()\n'
+             '                local_tools = ("data_chart", "text_skill", "clawhub_text", "self_development") if lean.assistant() else ()\n'
              '                names = [n for n in names if n in tools.SMALL_SET or n in local_tools]'),
             ('        started = time.time()\n        client = self.connect()\n        with s.lock:',
              '        started = time.time()\n'

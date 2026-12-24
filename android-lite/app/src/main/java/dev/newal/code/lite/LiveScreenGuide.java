@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** A user-started, visible, short-lived accessibility session. Nothing is persisted or started on boot. */
+/** A visible, user-started session. Only aggregate timing data survives the session. */
 final class LiveScreenGuide {
     private final PhoneControlService service;
     final boolean ar;
@@ -45,6 +45,11 @@ final class LiveScreenGuide {
     private boolean subscribed, registered, numbering, executing, refreshing, dirty;
     private long started;
     private LiveWindow marked;
+    private boolean awaitingGemini;
+    private volatile int geminiWindow = -1;
+    private LiveWindow draftWindow;
+    private LiveDraft draft;
+    private final Runnable forgetDraft = () -> { draft = null; draftWindow = null; };
     private LiveWindow.Button pointed, expectedClick;
     private SpeechRecognizer mic;
     private LiveDialogue dialogue;
@@ -133,6 +138,7 @@ final class LiveScreenGuide {
 
     void close() {
         if (closed) return;
+        forgetDraft.run();
         closed = true;
         revision++;
         ui.removeCallbacksAndMessages(null);
@@ -158,6 +164,10 @@ final class LiveScreenGuide {
 
     void onEvent(AccessibilityEvent event) {
         if (closed || event == null || bar.editing() || mic != null) return;
+        if (awaitingGemini && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && LiveCommand.geminiWindow(event.getPackageName(), event.getClassName())) {
+            geminiWindow = event.getWindowId();
+        }
         if (!numbering && pointed == null && !executing) return;
         if (service.getPackageName().equals(event.getPackageName())) {
             for (AccessibilityWindowInfo w : service.getWindows()) {
@@ -248,6 +258,8 @@ final class LiveScreenGuide {
     }
 
     void beginEdit() {
+        awaitingGemini = false;
+        geminiWindow = -1;
         if (!acceptingSpeech) leaveDialogue();
         keepAlive();
         revision++;
@@ -258,6 +270,7 @@ final class LiveScreenGuide {
     }
 
     void stop() {
+        forgetDraft.run();
         leaveDialogue();
         beginEdit();
         bar.editing(false);
@@ -285,6 +298,17 @@ final class LiveScreenGuide {
         int token = revision;
         started = SystemClock.elapsedRealtime();
         List<LiveCommand> plan = LiveCommand.parse(text);
+        if (!ask && plan.size() == 1 && LiveDraft.edit(plan.get(0).kind)) {
+            clearMarks();
+            correctDraft(token, plan.get(0));
+            return;
+        }
+        forgetDraft.run();
+        if (!ask && LiveCommand.fold(text).matches("ماذا تعلمت|ايش تعلمت|تقرير التعلم|تقرير التطوير الذاتي|what did you learn|learning report")) {
+            clearMarks();
+            result(service.calibration.spoken(ar));
+            return;
+        }
         if (ask) {
             clearMarks();
             bar.setStatus(t("أراجع أسماء الأزرار…", "Checking button labels…"));
@@ -372,42 +396,58 @@ final class LiveScreenGuide {
                     return;
                 }
                 try {
+                    awaitingGemini = "com.google.android.apps.bard".equals(intent.getComponent().getPackageName());
                     service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    waitForApp(token, plan, intent.getComponent().getPackageName(), 0);
+                    int first = service.calibration.start();
+                    waitForApp(token, plan, intent.getComponent().getPackageName(), first, first);
                 } catch (RuntimeException blocked) { fail(t("تعذّر فتح التطبيق", "Could not open app")); }
             });
         });
     }
 
-    private void waitForApp(int token, List<LiveCommand> plan, String pkg, int round) {
+    private void waitForApp(int token, List<LiveCommand> plan, String pkg, int first, int round) {
+        int delay = round < LiveTiming.SLOTS.length
+                ? LiveTiming.SLOTS[round] - (round == first ? 0 : LiveTiming.SLOTS[round - 1])
+                : Math.min(240, 70 + (round - 1) * 25);
         ui.postDelayed(() -> {
             if (!valid(token)) return;
             reader.execute(() -> {
                 if (!valid(token)) return;
                 String visible;
-                try { visible = LiveWindow.foreground(service); } catch (RuntimeException gone) { visible = ""; }
-                boolean arrived = pkg.equals(visible);
+                try { visible = LiveWindow.launchTarget(service, pkg, geminiWindow); }
+                catch (RuntimeException gone) { visible = ""; }
+                final String destination = visible;
+                boolean arrived = !destination.isEmpty();
                 ui.post(() -> {
                     if (!valid(token)) return;
                     if (!arrived) {
-                        if (round < 24) waitForApp(token, plan, pkg, round + 1);
-                        else fail(t("لم أتأكد من ظهور التطبيق. أوقفت الخطوات", "App not verified. Steps stopped."));
+                        if (round < 25) waitForApp(token, plan, pkg, first, round + 1);
+                        else {
+                            service.calibration.timeout();
+                            fail(t("لم أتأكد من ظهور التطبيق. أوقفت الخطوات", "App not verified. Steps stopped."));
+                        }
                         return;
                     }
+                    service.calibration.success(first, round);
+                    awaitingGemini = false;
                     if (plan.size() == 1) {
                         String opened = t("فتحت ", "Opened ") + plan.get(0).value;
                         result(opened + " · " + (SystemClock.elapsedRealtime() - started) + t(" مللي ثانية", " ms"), opened);
-                    } else waitForControls(token, plan, pkg, 0);
+                    } else waitForControls(token, plan, destination, 0);
                 });
             });
-        }, round == 0 ? 105 : Math.min(240, 70 + round * 25));
+        }, delay);
     }
 
     private void waitForControls(int token, List<LiveCommand> plan, String pkg, int round) {
         ui.postDelayed(() -> {
             if (!valid(token)) return;
             inspect(token, view -> {
-                if (!pkg.equals(view.pkg)) { fail(t("تغيّر التطبيق. توقفت", "App changed. Stopped.")); return; }
+                if (!pkg.equals(view.pkg) || (geminiWindow >= 0 && "com.google.android.googlequicksearchbox".equals(pkg)
+                        && geminiWindow != view.windowId)) {
+                    fail(t("تغيّر التطبيق. توقفت", "App changed. Stopped."));
+                    return;
+                }
                 LiveCommand next = plan.get(1);
                 boolean ready = next.kind == LiveCommand.Kind.SEARCH ? view.hasSearchField() || view.searchButton() >= 0
                         : next.kind == LiveCommand.Kind.TYPE ? view.hasInput()
@@ -450,7 +490,7 @@ final class LiveScreenGuide {
 
     private void enterSearch(int token, LiveWindow screen, String query) {
         if (!screen.enterSearch(query)) { fail(t("حقل البحث غير فارغ أو غير متاح", "Search field unavailable or not empty")); return; }
-        ui.postDelayed(() -> verifyText(token, screen, query, 0), 100);
+        ui.postDelayed(() -> verifyText(token, screen, query, null, 0), 100);
     }
 
     private void visit(int token, String address) {
@@ -492,7 +532,35 @@ final class LiveScreenGuide {
         } catch (RuntimeException gone) { fail(t("تعذّر فتح الصفحة", "Page unavailable")); }
     }
 
-    private void verifyText(int token, LiveWindow screen, String text, int round) {
+    private void correctDraft(int token, LiveCommand edit) {
+        LiveWindow original = draftWindow;
+        LiveDraft before = draft;
+        String proposed = before == null ? null : before.proposed(edit, SystemClock.elapsedRealtime());
+        if (original == null || proposed == null) {
+            fail(t("لا يوجد إملاء حديث يمكن تعديله", "No recent dictation to edit"));
+            return;
+        }
+        // Allow the live editor to relinquish input focus. A changed field is never overwritten.
+        bar.setStatus(t("أراجع النص السابق…", "Checking previous text…"));
+        ui.postDelayed(() -> {
+            if (!valid(token)) return;
+            boolean changed = false;
+            try {
+                if (draft == before && before.proposed(edit, SystemClock.elapsedRealtime()) != null) {
+                    changed = original.replaceOwnText(before.value, proposed);
+                }
+            } catch (RuntimeException stale) { /* Changed field. Do not retry a write. */ }
+            forgetDraft.run();
+            if (!changed) {
+                fail(t("تغيّر النص أو الحقل. توقفت عن التعديل", "Text or field changed. Edit stopped."));
+                return;
+            }
+            String previous = edit.kind == LiveCommand.Kind.UNDO ? null : before.value;
+            ui.postDelayed(() -> verifyText(token, original, proposed, previous, 0), 105);
+        }, 135);
+    }
+
+    private void verifyText(int token, LiveWindow screen, String text, String previous, int round) {
         if (!valid(token)) return;
         reader.execute(() -> {
             if (!valid(token)) return;
@@ -503,9 +571,16 @@ final class LiveScreenGuide {
             ui.post(() -> {
                 if (!valid(token)) return;
                 if (found) {
-                    result(t("تأكدت من ظهور النص", "Text verified in the field"));
+                    if (previous != null) {
+                        draftWindow = screen;
+                        draft = new LiveDraft(text, previous, SystemClock.elapsedRealtime());
+                        ui.removeCallbacks(forgetDraft);
+                        ui.postDelayed(forgetDraft, 90_000L);
+                    }
+                    result(text.isEmpty() ? t("تراجعت عن الإملاء", "Dictation undone")
+                            : t("تأكدت من ظهور النص", "Text verified in the field"));
                 } else if (round < 4) {
-                    ui.postDelayed(() -> verifyText(token, screen, text, round + 1), 175);
+                    ui.postDelayed(() -> verifyText(token, screen, text, previous, round + 1), 175);
                 } else {
                     fail(t("راجع الحقل · لم أتمكّن من تأكيد النص", "Check the field · text could not be verified"));
                 }
@@ -528,6 +603,7 @@ final class LiveScreenGuide {
     }
 
     private void fail(String message) {
+        awaitingGemini = false;
         remainingVoiceTurns = 0;
         executing = false;
         expectedClick = null;
@@ -562,7 +638,7 @@ final class LiveScreenGuide {
                 }
                 executing = false;
                 bar.setStatus(t("أتحقق من النص…", "Verifying text…"));
-                ui.postDelayed(() -> verifyText(token, screen, c.value, 0), 105);
+                ui.postDelayed(() -> verifyText(token, screen, c.value, "", 0), 105);
                 return;
             } else {
                 int number = LiveCommand.number(c.value);

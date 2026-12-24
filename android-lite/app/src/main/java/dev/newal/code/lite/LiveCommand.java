@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Parse an explicit command from the live bar. Never parse the text of another app as a command. */
 final class LiveCommand {
-    enum Kind { MARK, HIDE, POINT, TAP, TYPE, OPEN, WEB, SEARCH, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
+    enum Kind { MARK, HIDE, POINT, TAP, TYPE, REPLACE, APPEND, UNDO, OPEN, WEB, SEARCH, SCROLL, BACK, HOME, CANCEL, CLOSE, HELP }
     final Kind kind;
     final String value;
 
@@ -17,6 +17,12 @@ final class LiveCommand {
     }
 
     private static final Pattern TYPE = Pattern.compile("^(?:اكتب|أكتب|type|enter text)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern REPLACE = Pattern.compile(
+            "^(?:صحح النص|صحّح النص|بدل النص|بدّل النص|استبدل النص|غير النص|غيّر النص|replace (?:the )?(?:text|draft))"
+                    + "(?:\\s+(?:بـ|ب|إلى|الى|with|to))?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern APPEND = Pattern.compile(
+            "^(?:أضف للنص|اضف للنص|أضف إلى النص|اضف الى النص|أكمل النص|اكمل النص|append|add to (?:the )?draft)\\s+(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern SEARCH = Pattern.compile(
             "^(?:ابحث|إبحث|دور|دوّر|فتش|search)(?:\\s+(?:عن|علي|على|for))?\\s+(.+)$", Pattern.CASE_INSENSITIVE);
@@ -58,6 +64,12 @@ final class LiveCommand {
         return REVIEW.matcher(fold(label).replace('_', ' ')).find();
     }
 
+    // Gemini's launcher hands off to this specific activity of the Google app on some phones.
+    static boolean geminiWindow(CharSequence pkg, CharSequence activity) {
+        return pkg != null && activity != null && "com.google.android.googlequicksearchbox".contentEquals(pkg)
+                && "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity".contentEquals(activity);
+    }
+
     static boolean isSearch(String label) {
         String clean = fold(label).replace('_', ' ').replace('/', ' ').replace(':', ' ');
         return Pattern.compile("(?:^|\\s)(?:بحث|البحث|ابحث|search)(?:$|\\s)").matcher(clean).find();
@@ -86,6 +98,20 @@ final class LiveCommand {
         if (typing.matches()) {
             // Dictation is opaque. A "then" in the passage cannot become an action.
             result.add(new LiveCommand(Kind.TYPE, typing.group(1)));
+            return result;
+        }
+        Matcher replace = REPLACE.matcher(phrase);
+        if (replace.matches()) {
+            result.add(new LiveCommand(Kind.REPLACE, replace.group(1)));
+            return result;
+        }
+        Matcher append = APPEND.matcher(phrase);
+        if (append.matches()) {
+            result.add(new LiveCommand(Kind.APPEND, append.group(1)));
+            return result;
+        }
+        if (fold(phrase).matches("تراجع عن الكتابه|تراجع عن الاملاء|تراجع عن التعديل|undo (?:dictation|typing|edit)")) {
+            result.add(new LiveCommand(Kind.UNDO, ""));
             return result;
         }
         Matcher search = SEARCH.matcher(phrase);

@@ -453,4 +453,7 @@ def inspect_lab(ctx, action="report"):
     result = report()
     if action == "source":
         result["source"] = source_inventory()
-    return json.dumps(result, ensure_ascii=False), {"build": result["build"], "scope": result["scope"]}
+    latest = (result["history"] or [{}])[-1]
+    metrics = dict(latest.get("active_benchmark") or {})
+    metrics.update(examples=result["personal"]["examples"], comparisons=result["live_comparisons"])
+    return json.dumps(result, ensure_ascii=False), {"build": result["build"], "scope": result["scope"], "metrics": metrics}

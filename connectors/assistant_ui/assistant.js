@@ -34,6 +34,10 @@
       development: "تطوير المهارات", development_sub: "العبارات التي تعلّمها المساعد ونتائج اختبارها",
       dev_benchmark: "اختبار اختيار المهارة", dev_before: "قبل التعلّم", dev_after: "بعد التعلّم",
       dev_learned: "العبارات النشطة", dev_real: "مقارنات من الاستخدام الفعلي", dev_version: "إصدار التطبيق",
+      live_learning: "تعلّم توقيت فتح التطبيقات", live_verified: "عمليات فتح مؤكّدة", live_trials: "اختبارات التوقيت",
+      live_changes: "تعديلات معتمدة", live_reverts: "مرات التراجع", live_first: "أول فحص بعد الفتح",
+      live_last: "آخر اختبار للتوقيت",
+      live_training_note: "يراجع الهاتف التوقيت كل دقيقة أثناء عمل خدمة التحكم إذا توفّرت عيّنات كافية. يحفظ أرقامًا فقط. قل «ماذا تعلّمت؟» لسماع النتيجة.",
       dev_targets: { meeting_minutes: "محضر الاجتماع", cornell_notes: "ملاحظات كورنيل", rank_tasks: "ترتيب المهام", weekly_review: "مراجعة الأسبوع",
         travel_packing: "تجهيز حقيبة السفر", weekly_meals: "وجبات الأسبوع", proofread_draft: "تدقيق النصوص", explain_simply: "تبسيط المفاهيم" },
       select_part: "المس جزءًا من المعاينة لتسأل عنه", selected_part: "الجزء المحدد", ask_part: "اشرح ما أشرت إليه داخل الدائرة.",
@@ -42,10 +46,11 @@
       live_voice: "ابدأ المحادثة الصوتية", live_manual: "افتح الشريط فقط",
       live_explain: "تكلّم بعد ظهور «يستمع». يردّ المساعد ويستمع مجددًا عبر خدمة النطق، حتى بعد فتح تطبيق آخر. قل «أوقف الاستماع» لإنهاء الجلسة.",
       live_example: "جرّب «افتح واتساب وابحث عن سارة» أو «افتح الحاسبة ثم اضغط سبعة».",
-      live_share: "تعمل الأوامر المباشرة على الهاتف. تذهب الأسئلة الأخرى وآخر ٤ أسئلة وأجوبتها إلى نموذجك. قد يشارك «أرشدني» أسماء الأزرار معه.",
+      live_share: "قد تعالج خدمة النطق الصوت عبر الإنترنت. تُنفّذ الأوامر على الهاتف. تذهب الأسئلة الأخرى وآخر ٤ أسئلة وأجوبتها إلى نموذجك. قد يشارك «أرشدني» أسماء الأزرار معه.",
       live_mic: "تحقق من إذن الميكروفون وخدمة التعرّف على الكلام في الهاتف.",
       live_intro: "المس سطر الحالة لنقل الشريط بين أعلى الشاشة وأسفلها.",
       live_mark: "اضغط 123 لترقيم الأزرار، ثم جرّب «اضغط رقم ٣».",
+      live_edit: "قل «أظهر الأرقام» ثم «اضغط رقم ٣». بعد الإملاء قل «صحّح النص» متبوعًا بالبديل أو «تراجع عن الإملاء».",
       live_point: "جرّب «افتح الحاسبة» ثم «أين زر الجمع؟» ثم «اضغط عليه».",
       live_web: "اكتب «افتح موقع example.org» لتصفّحه داخل المحادثة.",
       live_end: "اضغط ■ للإيقاف أو × للخروج. تنتهي الجلسة بقفل الشاشة أو بعد ٥ دقائق من الخمول.",
@@ -121,6 +126,10 @@
       development: "Skill development", development_sub: "Learned phrases and their test results",
       dev_benchmark: "Workflow selection test", dev_before: "Before learning", dev_after: "After learning",
       dev_learned: "Active phrases", dev_real: "Comparisons from actual use", dev_version: "App build",
+      live_learning: "App launch timing", live_verified: "Verified launches", live_trials: "Timing evaluations",
+      live_changes: "Applied adjustments", live_reverts: "Rollbacks", live_first: "Initial foreground check",
+      live_last: "Last timing evaluation",
+      live_training_note: "While phone control is running, timing is reviewed every minute if enough samples are available. Only numbers are stored. Say “What did you learn?” for a summary.",
       dev_targets: { meeting_minutes: "Meeting minutes", cornell_notes: "Cornell notes", rank_tasks: "Task prioritization", weekly_review: "Weekly review",
         travel_packing: "Packing list", weekly_meals: "Weekly meals", proofread_draft: "Proofreading", explain_simply: "Simple explanations" },
       select_part: "Tap a part of the preview to ask about it", selected_part: "Selected area", ask_part: "Explain what I marked inside the circle.",
@@ -129,10 +138,11 @@
       live_voice: "Start hands-free", live_manual: "Open controls only",
       live_explain: "Speak when you see Listening. After each reply, the speech service listens again, even in another app. Say “stop listening” to end.",
       live_example: "Try “open WhatsApp and search for Sara” or “open calculator then tap 7”.",
-      live_share: "Direct commands run on this phone. Other questions and up to four recent exchanges go to your model. Guide me may share button labels.",
+      live_share: "Your speech service may process audio online. Commands run on this phone. Other questions and up to four recent exchanges go to your model. Guide me may share button labels.",
       live_mic: "Check microphone access and speech recognition on your phone.",
       live_intro: "A control bar appears over your apps. Tap its status to move it between the top and bottom of your screen.",
       live_mark: "Tap 123 to number buttons and try “tap number 3”. Hold Voice for up to three consecutive commands in the same window.",
+      live_edit: "Say “show numbers”, then “tap number 3”. After dictating, say “replace text with…” or “undo typing”.",
       live_point: "Try “open calculator”, then “where is plus?”. When the highlight appears, tap Voice again and say “tap it”.",
       live_web: "Try “open website example.org” to browse inside the conversation, then choose Talk about this page.",
       live_end: "Tap ■ to stop an action or × to end the session. Locking the screen or five minutes of inactivity ends the session.",
@@ -1016,7 +1026,7 @@
   function openLive() {
     var pane = el("div", "live-intro"), steps = el("ol"), start = el("button", "", t("live_begin"));
     var handsFree = !!phone.startLiveVoice;
-    var examples = handsFree ? ["live_example", "live_mark", "live_end"] : ["live_mark", "live_point", "live_web", "live_end"];
+    var examples = handsFree ? ["live_example", "live_edit", "live_end"] : ["live_mark", "live_point", "live_web", "live_end"];
     examples.forEach(function (key) { steps.appendChild(el("li", "", t(key))); });
     start.type = "button";
     function showDisabled() {
@@ -1302,6 +1312,22 @@
 
   function openDevelopment() {
     var body = openSheet(t("development"));
+    if (phone && phone.liveLearning) {
+      try {
+        var timing = JSON.parse(phone.liveLearning());
+        if (timing && Number.isFinite(timing.verified)) {
+          body.appendChild(el("div", "group", t("live_learning")));
+          var metrics = el("div", "card");
+          ["verified", "trials", "changes", "resets"].forEach(function (key) {
+            metrics.appendChild(row(t(key === "resets" ? "live_reverts" : "live_" + key), String(timing[key])));
+          });
+          metrics.appendChild(row(t("live_first"), t("ms", {n: timing.firstMs})));
+          metrics.appendChild(row(t("live_last"), timing.testedAt ? new Date(timing.testedAt).toLocaleString(S.lang) : t("dev_pending")));
+          body.appendChild(metrics);
+          body.appendChild(el("div", "empty-note", t("live_training_note")));
+        }
+      } catch (_) { /* Timing data is optional on earlier builds. */ }
+    }
     api("/api/assistant/development").then(function (data) {
       var history = data.history || [];
       var latest = history[history.length - 1];

@@ -223,6 +223,11 @@ final class WebBridge {
     }
 
     @JavascriptInterface
+    public String liveLearning() {
+        return LiveCalibration.report(act);
+    }
+
+    @JavascriptInterface
     public boolean startLiveVoice(boolean arabic) {
         try { return Phone.onMain(() -> LiveVoiceService.start(act, arabic)); }
         catch (Exception unavailable) { return false; }

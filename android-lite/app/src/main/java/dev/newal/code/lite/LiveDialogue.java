@@ -19,6 +19,7 @@ final class LiveDialogue {
     final LiveVoiceService owner;
     private final LiveScreenGuide guide;
     private final LiveBar bar;
+    private final LiveSpeech stats;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SpeechRecognizer mic;
     private TextToSpeech speaker;
@@ -31,6 +32,8 @@ final class LiveDialogue {
         this.owner = service;
         this.guide = guide;
         this.bar = bar;
+        this.stats = new LiveSpeech(guide.ar);
+        service.speech = stats;
     }
 
     void start() {
@@ -38,12 +41,13 @@ final class LiveDialogue {
             speaker = new TextToSpeech(owner, result -> ui.post(() -> {
                 if (closed || speaker == null || result != TextToSpeech.SUCCESS) return;
                 Locale language = guide.ar ? Locale.forLanguageTag("ar") : Locale.ENGLISH;
-                if (speaker.setLanguage(language) < 0) return;
+                if (speaker.setLanguage(language) < 0
+                        && speaker.setLanguage(Locale.forLanguageTag(guide.ar ? "ar-SA" : "en-US")) < 0) return;
                 speaker.setSpeechRate(1.08f);
                 speaker.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) {}
-                    @Override public void onDone(String id) { ui.post(() -> spoken(id)); }
-                    @Override public void onError(String id) { ui.post(() -> spoken(id)); }
+                    @Override public void onDone(String id) { ui.post(() -> spoken(id, true)); }
+                    @Override public void onError(String id) { ui.post(() -> spoken(id, false)); }
                 });
                 ready = true;
             }));
@@ -83,16 +87,16 @@ final class LiveDialogue {
         if (!guide.available()) { guide.stop(); return; }
         int id = ++turn;
         releaseMic();
+        stats.phase = "starting";
         bar.dialogue(guide.t("يتهيأ", "Ready"), false);
         try {
             mic = SpeechRecognizer.createSpeechRecognizer(owner);
             mic.setRecognitionListener(new Listener(id, interrupt));
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, guide.ar ? "ar" : "en")
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, stats.language())
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             mic.startListening(intent);
             ui.postDelayed(() -> { if (hearing(id)) recover(id, interrupt, SpeechRecognizer.ERROR_SPEECH_TIMEOUT); }, 24000);
         } catch (RuntimeException e) { recover(id, interrupt, SpeechRecognizer.ERROR_CLIENT); }
@@ -102,12 +106,20 @@ final class LiveDialogue {
         if (!current(id)) return;
         int next = ++turn;
         releaseMic();
+        stats.phase = "retry";
+        if (stats.fallback(code)) {
+            ui.postDelayed(() -> { if (current(next)) listen(interrupt); }, 350);
+            return;
+        }
         boolean quiet = code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || code == SpeechRecognizer.ERROR_NO_MATCH;
         if (quiet) silent++;
         else errors++;
         if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS || errors >= 4) {
             guide.stop();
-            bar.setStatus(guide.t("توقّف الصوت. تحقّق من الميكروفون وخدمة النطق", "Voice stopped. Check microphone and speech service."));
+            bar.setStatus((code == 12 || code == 13
+                    ? guide.t("اللغة غير متاحة في خدمة النطق", "Language unavailable in speech service")
+                    : guide.t("توقّف الصوت. تحقّق من الميكروفون وخدمة النطق", "Voice stopped. Check microphone and speech service."))
+                    + " (" + code + ")");
             return;
         }
         bar.dialogue(guide.t("يتهيأ", "Ready"), false);
@@ -121,22 +133,24 @@ final class LiveDialogue {
         int id = ++turn;
         releaseMic();
         if (ready && speaker != null && spoken != null && !spoken.isEmpty()) {
+            stats.phase = "speaking";
             bar.dialogue(guide.t("يردّ", "Speaking"), false);
             String answer = spoken.substring(0, Math.min(450, spoken.length()));
             try {
                 if (speaker.speak(answer, TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)) == TextToSpeech.SUCCESS) {
                     ui.postDelayed(() -> {
-                        if (current(id)) { speaker.stop(); spoken(String.valueOf(id)); }
+                        if (current(id)) { speaker.stop(); spoken(String.valueOf(id), false); }
                     }, Math.min(38000, 3000 + answer.length() * 115));
                     return;
                 }
             } catch (RuntimeException ignored) { ready = false; }
         }
-        spoken(String.valueOf(id));
+        spoken(String.valueOf(id), false);
     }
 
-    private void spoken(String id) {
+    private void spoken(String id, boolean completed) {
         if (closed || !String.valueOf(turn).equals(id)) return;
+        stats.answered(completed);
         int next = ++turn;
         ui.postDelayed(() -> { if (current(next)) listen(false); }, 200);
     }
@@ -150,7 +164,9 @@ final class LiveDialogue {
             return list == null || list.isEmpty() ? "" : list.get(0).trim();
         }
         @Override public void onReadyForSpeech(Bundle b) {
-            if (hearing(id)) bar.dialogue(guide.t("يستمع", "Listening"), true);
+            if (!hearing(id)) return;
+            stats.listening(interrupt);
+            bar.dialogue(guide.t("يستمع", "Listening"), true);
         }
         @Override public void onError(int code) { if (hearing(id)) recover(id, interrupt, code); }
         @Override public void onPartialResults(Bundle b) {
@@ -169,6 +185,8 @@ final class LiveDialogue {
             }
             lastResult = now;
             lastWords = text;
+            stats.received++;
+            stats.phase = "executing";
             errors = silent = 0;
             int mark = ++turn;
             releaseMic();

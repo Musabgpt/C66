@@ -18,6 +18,21 @@ class WorkflowLabTests(unittest.TestCase):
             change.start()
             self.addCleanup(change.stop)
 
+    def test_exact_report_requests_use_only_measured_lab_data(self):
+        from . import local_requests as requests
+        for question in ("تقرير التطوير الذاتي", "افحص نفسك", "ماذا تعلّمت؟"):
+            self.assertEqual(requests.parse(question), ("self_development", {"action": "report"}, True))
+        self.assertEqual(requests.parse("What did you learn?"), ("self_development", {"action": "report"}, False))
+        self.assertIsNone(requests.parse("افحص نفسك ثم اكتب نصًا"))
+        self.assertIsNone(requests.parse("What did you learn about the world?"))
+        _, receipt = lab.inspect_lab(None)
+        score = lab.report()["history"][-1]["active_benchmark"]
+        for ar in (True, False):
+            answer = requests._development_answer(receipt["metrics"], ar)
+            self.assertIn(f'{score["passed"]}/{score["total"]}', answer)
+            self.assertIn(f'{score["baseline"]}/{score["total"]}', answer)
+            self.assertNotIn("/", requests._development_answer({}, ar))
+
     def test_proposes_tests_and_promotes_without_a_confirmation(self):
         result = lab.report()
         cycle = result["history"][-1]

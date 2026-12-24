@@ -95,9 +95,15 @@ final class LiveWindow {
         return win.privateField ? null : win;
     }
 
-    static String foreground(PhoneControlService s) {
+    static String launchTarget(PhoneControlService s, String expected, int geminiWindow) {
         AccessibilityNodeInfo root = application(s);
-        return root == null ? "" : String.valueOf(root.getPackageName());
+        if (root == null) return "";
+        String visible = String.valueOf(root.getPackageName());
+        if (expected.equals(visible)) return visible;
+        if (geminiWindow >= 0 && root.getWindowId() == geminiWindow
+                && "com.google.android.apps.bard".equals(expected)
+                && "com.google.android.googlequicksearchbox".equals(visible)) return visible;
+        return "";
     }
 
     boolean current() {
@@ -209,7 +215,15 @@ final class LiveWindow {
         if (field == null || !current() || !field.refresh() || !field.isVisibleToUser()
                 || !field.isEditable() || sensitive(field)) return false;
         CharSequence value = field.getText();
-        return value != null && text.contentEquals(value);
+        if (text.isEmpty()) return field.isShowingHintText() || value == null || value.length() == 0;
+        return !field.isShowingHintText() && value != null && text.contentEquals(value);
+    }
+
+    boolean replaceOwnText(String expected, String text) {
+        if (expected.isEmpty() || !containsTypedText(expected) || !field.isFocused() || !field.isEnabled()) return false;
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
     }
 
     boolean scroll(boolean down) {

@@ -17,6 +17,10 @@ _GUIDE = re.compile(r"(ClawHub guide|دليل ClawHub)\s*[:：]\s*([A-Za-z0-9_-]
 def parse(text):
     if not isinstance(text, str) or _FILES in text:
         return None
+    query = text.strip().rstrip("؟?.!").strip().casefold()
+    if query in {"تقرير التطوير الذاتي", "افحص نفسك", "ما الذي تعلمته", "ماذا تعلمت", "ماذا تعلّمت",
+                 "self-development report", "what did you learn", "check yourself"}:
+        return "self_development", {"action": "report"}, bool(re.search(r"[ء-ي]", query))
     header, newline, body = text.lstrip().partition("\n")
     if not newline:
         return None
@@ -107,6 +111,20 @@ def finish_guide(agent, ctx, calls, text, images):
     return answer
 
 
+def _development_answer(metrics, ar):
+    if not metrics or not isinstance(metrics.get("passed"), int) or not metrics.get("total"):
+        return "لا توجد نتيجة اختبار محلية حتى الآن." if ar else "No local benchmark result is available yet."
+    score = f'{metrics["passed"]}/{metrics["total"]}'
+    baseline = f'{metrics["baseline"]}/{metrics["total"]}'
+    examples = metrics["examples"]
+    comparisons = metrics["comparisons"]
+    if ar:
+        return (f"في اختبار اختيار مهارات الكتابة، حققت القواعد الحالية {score} مقابل {baseline} للقواعد الأساسية. "
+                f"عدد المقارنات من الاستخدام الفعلي {comparisons}، وعدد أمثلة التعلّم الشخصية {examples}.")
+    return (f"On the writing skill selection benchmark, current rules scored {score} against a baseline of {baseline}. "
+            f"Actual use produced {comparisons} comparisons and {examples} personal training examples.")
+
+
 def execute(agent, ctx, command):
     name, args, ar = command
     session = agent.session
@@ -128,7 +146,9 @@ def execute(agent, ctx, command):
         session.add({"role": "assistant", "content": answer})
         agent.emit({"type": "error", "message": answer})
         return answer, "local_tool_failed"
-    if name == "data_chart":
+    if name == "self_development":
+        answer = _development_answer((receipt.get("meta") or {}).get("metrics"), ar)
+    elif name == "data_chart":
         chart = receipt["meta"]["chart"]
         rows, series = len(chart["labels"]), len(chart["series"])
         answer = f"عدد الفئات {rows}، وعدد سلاسل البيانات {series}." if ar else f"{rows} categories, {series} data series."
@@ -138,5 +158,5 @@ def execute(agent, ctx, command):
         answer = result if result else ("الناتج نص فارغ." if ar else "The result is an empty string.")
     session.add({"role": "assistant", "content": answer})
     agent.emit({"type": "assistant", "text": answer, "final": True,
-                "literal": name in ("text_skill", "clawhub_text"), "guide": name == "clawhub_text"})
+                "literal": name in ("text_skill", "clawhub_text", "self_development"), "guide": name == "clawhub_text"})
     return answer, ""

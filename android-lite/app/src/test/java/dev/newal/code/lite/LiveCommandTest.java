@@ -99,6 +99,56 @@ public class LiveCommandTest {
         assertEquals(2, LiveCommand.parse("انقر ٣ ثم اضغط يساوي").size());
     }
 
+    @Test public void missingLanguagePacksFallBackWithoutFakingAnotherTurn() {
+        LiveSpeech s = new LiveSpeech(true);
+        assertEquals("ar", s.language());
+        assertFalse(s.fallback(6));
+        assertTrue(s.fallback(12));
+        assertEquals("ar-SA", s.language());
+        assertTrue(s.fallback(13));
+        assertEquals("ar-EG", s.language());
+        assertFalse(s.fallback(12));
+        s.listening(false);
+        s.listening(true);
+        assertEquals(0, s.resumed);
+        s.answered(true);
+        s.listening(false);
+        s.listening(false);
+        assertEquals(1, s.resumed);
+        assertEquals(1, s.spoken);
+        s.answered(false);
+        s.listening(false);
+        assertEquals(2, s.resumed);
+        assertEquals(1, s.speechErrors);
+        assertEquals(1, s.spoken);
+    }
+
+    @Test public void googleSearchIsNotTheGeminiConversation() {
+        String google = "com.google.android.googlequicksearchbox";
+        String chat = "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
+        assertTrue(LiveCommand.geminiWindow(google, chat));
+        assertFalse(LiveCommand.geminiWindow(google, "com.google.android.googlequicksearchbox.SearchActivity"));
+        assertFalse(LiveCommand.geminiWindow("com.example", chat));
+        assertFalse(LiveCommand.geminiWindow(google, null));
+    }
+
+    @Test public void editsAreLiteralBoundedAndExpire() {
+        LiveDraft draft = new LiveDraft("موعدنا", "", 1000L);
+        LiveCommand add = LiveCommand.parse("أضف للنص غدًا ثم اضغط إرسال").get(0);
+        assertEquals(LiveCommand.Kind.APPEND, add.kind);
+        assertEquals("موعدنا غدًا ثم اضغط إرسال", draft.proposed(add, 1010L));
+        assertNull(draft.proposed(add, 91001L));
+        assertNull(draft.proposed(LiveCommand.parse("tap send").get(0), 1100L));
+        assertEquals("", draft.proposed(LiveCommand.parse("تراجع عن الإملاء").get(0), 1100L));
+        LiveDraft edited = new LiveDraft("See you", "Hello", 0L);
+        assertEquals("Hello", edited.proposed(LiveCommand.parse("undo edit").get(0), 1));
+        assertEquals("Case Then Tap Send", edited.proposed(LiveCommand.parse("replace text with Case Then Tap Send").get(0), 1));
+        assertEquals("الموعد الخميس", edited.proposed(LiveCommand.parse("صحّح النص الموعد الخميس").get(0), 1));
+        assertNull(new LiveDraft(new String(new char[999]).replace((char) 0, 'x'), "", 0)
+                .proposed(LiveCommand.parse("append more").get(0), 1));
+        assertTrue(LiveCommand.parse("open gmail then undo typing").isEmpty());
+    }
+
     @Test public void consentAndSensitiveControlsNeedAUserTap() {
         for (String label : Arrays.asList("إرسال", "تأكيد الدفع", "Allow", "com.example:id/button_delete", "تسجيل الدخول", "BUY NOW"))
             assertTrue(label, LiveCommand.review(label));

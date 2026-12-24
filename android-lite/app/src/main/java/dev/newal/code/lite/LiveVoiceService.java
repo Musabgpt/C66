@@ -21,6 +21,11 @@ public final class LiveVoiceService extends Service {
     private static final String FINISH = "dev.newal.code.lite.END_LIVE_VOICE";
     private static final int NOTE = 671;
     private LiveScreenGuide attached;
+    LiveSpeech speech;
+
+    @Override protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
+        if (speech != null) out.println(speech.diagnostics());
+    }
 
     static boolean start(Activity activity, boolean ar) {
         if (activity.isFinishing() || !activity.hasWindowFocus() || PhoneControlService.on == null

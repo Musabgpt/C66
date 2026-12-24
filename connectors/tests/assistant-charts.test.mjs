@@ -63,6 +63,26 @@ test('hands-free voice needs an explicit tap, retains manual mode and handles un
   }
 });
 
+test('development shows actual phone timing separately and works on older phones', async t => {
+  for (const supported of [true, false]) {
+    const w = page(t), d = w.document;
+    w.NewAlPhone = supported ? {liveLearning: () => JSON.stringify({verified: 27, trials: 3, changes: 2,
+      resets: 1, firstMs: 105, testedAt: 0})} : {};
+    w.EventSource = class {};
+    w.fetch = async path => ({ok: true, json: async () => path === '/api/state' ? {settings: {lang: 'en'}} :
+      path === '/api/assistant/development' ? {history: [], instructions: [], build: 151} : {}});
+    w.eval(source('assistant.js'));
+    await tick();
+    d.querySelector('.task-library').click();
+    Array.from(d.querySelectorAll('#sheet-body button')).find(b => b.textContent === 'Skill development').click();
+    await tick();
+    const report = d.querySelector('#sheet-body').textContent;
+    assert.match(report, /App build151/);
+    assert.equal(report.includes('Verified launches27'), supported);
+    if (supported) assert.match(report, /Timing evaluations3Applied adjustments2Rollbacks1/);
+  }
+});
+
 test('line gaps, exact values, category selection and quoted titles', t => {
   const w = page(t);
   const fig = w.MusabCharts.figure(chart, 'ar');
